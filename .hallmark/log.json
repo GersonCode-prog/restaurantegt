@@ -1,0 +1,32 @@
+[
+ {
+  "shape": "Marquee Hero",
+  "theme": "almanac",
+  "axes": "mid/grotesk-sans/chromatic-magenta",
+  "hero": "Poster",
+  "nav": "edge-aligned",
+  "footer": "letter close",
+  "imagery": "photographs",
+  "photos": [
+   "Restaurant_in_Place_DYouville_Quebec_City"
+  ],
+  "entry": "none",
+  "fingerprint": "restaurante-carta-comanda",
+  "sections": [
+   "hero",
+   "del-dia",
+   "carta+comanda",
+   "salon",
+   "visita",
+   "footer"
+  ],
+  "signature": "la carta como hoja impresa con la comanda que se arma al lado",
+  "waived": [
+   "79",
+   "81"
+  ],
+  "prompt": "restaurante guatemalteco: menu, pedidos, precios, facturas",
+  "date": "2026-12-16",
+  "mode": "build"
+ }
+]

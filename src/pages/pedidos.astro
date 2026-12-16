@@ -1,0 +1,154 @@
+---
+// Página 2: pedidos de cocina y facturación
+import Panel from '../layouts/Panel.astro';
+---
+<Panel titulo="Pedidos" activo="pedidos" />
+
+<script>
+  import { montarPanel, aviso, ventana, confirmar } from '../lib/panel';
+  import {
+    pedidos, cambiarEstado, facturas, emitirFactura, anularFactura, nitValido, formatoNit, ivaIncluido, alCambiar, quetzales, escapar,
+    minutosDesde, hora, RESTAURANTE, type Pedido, type Factura, type EstadoPedido, type MetodoPago, type Usuario,
+  } from '../lib/datos';
+
+  const SIGUIENTE: Partial<Record<EstadoPedido, { estado: EstadoPedido; texto: string }>> = {
+    Recibido: { estado: 'En cocina', texto: 'Empezar' },
+    'En cocina': { estado: 'Listo', texto: 'Marcar listo' },
+    Listo: { estado: 'Entregado', texto: 'Entregar' },
+  };
+
+  // ---------- Factura impresa ----------
+  function htmlFactura(f: Factura) {
+    const iva = ivaIncluido(f.total);
+    const fecha = new Date(f.fecha);
+    return `<article class="factura" aria-label="Factura ${f.serie}-${f.numero}">
+      <div class="factura__cab"><div><h3>${escapar(RESTAURANTE.razonSocial)}</h3><p>NIT ${RESTAURANTE.nit}</p><p>${escapar(RESTAURANTE.direccion)}</p><p>Teléfono ${RESTAURANTE.telefono}</p></div>
+        <div class="factura__num"><span class="muted">Factura serie ${f.serie}</span><strong>N.º ${f.numero}</strong><span class="mono">${fecha.toLocaleDateString('es-GT')} ${hora(f.fecha)}</span>${f.anulada ? '<p class="sello-anulada">Anulada</p>' : ''}</div></div>
+      <dl class="factura__cliente"><dt>NIT</dt><dd class="mono">${escapar(f.nit)}</dd><dt>Nombre</dt><dd>${escapar(f.nombre)}</dd><dt>Dirección</dt><dd>${escapar(f.direccion)}</dd><dt>Pedido</dt><dd class="mono">${f.pedidoNumero}</dd></dl>
+      <table><thead><tr><th class="num">Cant.</th><th>Descripción</th><th class="num">P. unitario</th><th class="num">Subtotal</th></tr></thead>
+        <tbody>${f.lineas.map((l) => `<tr><td class="num">${l.cantidad}</td><td>${escapar(l.nombre)}</td><td class="num">${quetzales(l.precio)}</td><td class="num">${quetzales(l.precio * l.cantidad)}</td></tr>`).join('')}
+        <tr class="factura__total"><td></td><td>Total</td><td></td><td class="num">${quetzales(f.total)}</td></tr></tbody></table>
+      <dl class="resumen"><dt>IVA incluido (12 %)</dt><dd>${quetzales(iva)}</dd><dt>Forma de pago</dt><dd class="texto">${f.metodo}</dd><dt>Emitió</dt><dd class="texto">${escapar(f.emisor)}</dd></dl>
+      <p class="factura__aviso">Documento de demostración de un restaurante ficticio. No es una factura electrónica (FEL) ni tiene validez ante la SAT.</p>
+    </article>`;
+  }
+  function verFactura(f: Factura) {
+    const d = ventana(`Factura ${f.serie}-${f.numero}`, htmlFactura(f), `<button type="button" class="btn" data-cerrar>Cerrar</button><button type="button" class="btn btn--primary" data-imprimir>Imprimir</button>`);
+    d.querySelector('[data-imprimir]')!.addEventListener('click', () => window.print());
+  }
+
+  // ---------- Emitir factura ----------
+  function facturar(p: Pedido, u: Usuario, alTerminar: () => void) {
+    const d = ventana(`Facturar pedido ${p.numero}`, `
+      <form class="form-2" id="form-factura" novalidate>
+        <div class="campo"><label for="f-nit">NIT</label><input class="control mono" id="f-nit" value="${escapar(p.factura.nit)}" maxlength="15" aria-describedby="f-nit-ayuda" /><span class="ayuda" id="f-nit-ayuda">CF para consumidor final.</span></div>
+        <div class="campo"><label for="f-metodo">Forma de pago</label><select class="control" id="f-metodo">${['Efectivo', 'Tarjeta', 'Transferencia'].map((m) => `<option>${m}</option>`).join('')}</select></div>
+        <div class="campo completo"><label for="f-nombre">Nombre</label><input class="control" id="f-nombre" value="${escapar(p.factura.nombre)}" maxlength="60" /></div>
+        <div class="campo completo"><label for="f-dir">Dirección</label><input class="control" id="f-dir" value="${escapar(p.factura.direccion)}" maxlength="80" /></div>
+        <p class="error completo" id="f-error" role="alert" hidden></p>
+      </form>
+      <dl class="resumen"><dt>${p.lineas.reduce((s, l) => s + l.cantidad, 0)} platillos</dt><dd>${quetzales(p.total)}</dd><dt>IVA incluido</dt><dd>${quetzales(ivaIncluido(p.total))}</dd><dt>Total</dt><dd class="total">${quetzales(p.total)}</dd></dl>`,
+      `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn btn--primary" id="emitir">Emitir factura</button>`);
+    const nit = d.querySelector<HTMLInputElement>('#f-nit')!; const nombre = d.querySelector<HTMLInputElement>('#f-nombre')!;
+    nit.addEventListener('input', () => { nit.removeAttribute('aria-invalid'); if (nit.value.trim().toUpperCase() === 'CF' && !nombre.value.trim()) nombre.value = 'Consumidor final'; });
+    d.querySelector('#emitir')!.addEventListener('click', () => {
+      const err = d.querySelector<HTMLElement>('#f-error')!;
+      if (!nitValido(nit.value || 'CF')) { err.textContent = 'El NIT no es válido: revise el dígito verificador.'; err.hidden = false; nit.setAttribute('aria-invalid', 'true'); nit.focus(); return; }
+      if (formatoNit(nit.value || 'CF') !== 'CF' && !nombre.value.trim()) { err.textContent = 'Escriba el nombre que aparece con ese NIT.'; err.hidden = false; nombre.focus(); return; }
+      const f = emitirFactura(p.id, { nit: nit.value || 'CF', nombre: nombre.value, direccion: d.querySelector<HTMLInputElement>('#f-dir')!.value }, d.querySelector<HTMLSelectElement>('#f-metodo')!.value as MetodoPago, u.nombre);
+      d.close(); aviso(`Factura ${f.serie}-${f.numero} emitida`); alTerminar(); verFactura(f);
+    });
+  }
+
+  montarPanel('Pedidos de cocina', ['cocina', 'caja', 'encargado'], (vista, u) => {
+    const puedeFacturar = u.rol !== 'cocina';
+    const params = new URLSearchParams(location.search);
+    let pestana = params.get('ver') === 'facturas' && puedeFacturar ? 'facturas' : 'cola';
+    let filtro: 'activos' | 'entregados' | 'todos' = 'activos';
+    let busqueda = '';
+    let conocidos = new Set(pedidos().map((p) => p.id));
+    const recientes = new Set<string>();
+
+    const pintar = () => {
+      const lista = pedidos();
+      const hoy = new Date().toDateString();
+      const deHoy = lista.filter((p) => new Date(p.creado).toDateString() === hoy);
+      const facts = facturas();
+      const facturadoHoy = facts.filter((f) => !f.anulada && new Date(f.fecha).toDateString() === hoy).reduce((s, f) => s + f.total, 0);
+      const porFacturar = lista.filter((p) => (p.estado === 'Listo' || p.estado === 'Entregado') && !p.facturaId).length;
+
+      const cifras = `<dl class="cifras">
+        <div class="cifra"><dt>Pedidos de hoy</dt><dd>${deHoy.length}</dd></div>
+        <div class="cifra"><dt>Por preparar</dt><dd>${lista.filter((p) => p.estado === 'Recibido' || p.estado === 'En cocina').length}</dd></div>
+        <div class="cifra"><dt>Listos para entregar</dt><dd>${lista.filter((p) => p.estado === 'Listo').length}</dd></div>
+        <div class="cifra"><dt>Por facturar</dt><dd>${porFacturar}</dd></div>
+        <div class="cifra"><dt>Facturado hoy</dt><dd>${quetzales(facturadoHoy)}</dd></div></dl>`;
+
+      const tabs = puedeFacturar ? `<div class="segmentado" role="group" aria-label="Vista"><button type="button" data-tab="cola" aria-pressed="${pestana === 'cola'}">Cola de pedidos</button><button type="button" data-tab="facturas" aria-pressed="${pestana === 'facturas'}">Facturas</button></div>` : '';
+
+      let cuerpo = '';
+      if (pestana === 'cola') {
+        const visibles = lista.filter((p) => filtro === 'todos' || (filtro === 'activos' ? ['Recibido', 'En cocina', 'Listo'].includes(p.estado) : p.estado === 'Entregado' || p.estado === 'Cancelado'))
+          .sort((a, b) => (filtro === 'activos' ? a.creado.localeCompare(b.creado) : b.creado.localeCompare(a.creado)));
+        cuerpo = `<div class="herramientas">${tabs}
+          <div class="segmentado" role="group" aria-label="Filtro"><button type="button" data-filtro="activos" aria-pressed="${filtro === 'activos'}">En curso</button><button type="button" data-filtro="entregados" aria-pressed="${filtro === 'entregados'}">Entregados</button><button type="button" data-filtro="todos" aria-pressed="${filtro === 'todos'}">Todos</button></div></div>
+          <div class="hoja tabla-scroll">${visibles.length ? `<table class="cola"><thead><tr><th class="num">Pedido</th><th>Hora</th><th>Cliente</th><th>Detalle</th><th class="num">Total</th><th>Estado</th><th class="num">Acciones</th></tr></thead><tbody>
+          ${visibles.map((p) => {
+            const min = minutosDesde(p.creado); const sig = SIGUIENTE[p.estado];
+            const f = p.facturaId ? facts.find((x) => x.id === p.facturaId) : undefined;
+            return `<tr class="${recientes.has(p.id) ? 'nuevo' : ''}">
+              <td class="num"><span class="n-pedido">${p.numero}</span></td>
+              <td><span class="mono">${hora(p.creado)}</span><br><span class="espera ${min >= 20 && ['Recibido', 'En cocina'].includes(p.estado) ? 'espera--larga' : ''}">${['Entregado', 'Cancelado'].includes(p.estado) ? '' : `hace ${min} min`}</span></td>
+              <td><strong>${escapar(p.cliente)}</strong>${p.entrega !== p.cliente ? `<br><span class="muted">${escapar(p.entrega)}</span>` : ''}</td>
+              <td><ul class="detalle">${p.lineas.map((l) => `<li><span class="mono">${l.cantidad}×</span><span>${escapar(l.nombre)}</span></li>`).join('')}</ul>${p.nota ? `<p class="nota">${escapar(p.nota)}</p>` : ''}</td>
+              <td class="num">${quetzales(p.total)}</td>
+              <td><span class="estado estado--${p.estado.replace(' ', '-')}">${p.estado}</span></td>
+              <td><div class="acciones">
+                ${sig ? `<button type="button" class="btn ${p.estado === 'Listo' ? '' : 'btn--primary'}" data-avanzar="${p.id}" data-a="${sig.estado}">${sig.texto}</button>` : ''}
+                ${puedeFacturar && (p.estado === 'Listo' || p.estado === 'Entregado') ? (f ? `<button type="button" class="btn btn--quiet" data-ver="${f.id}">Factura ${f.numero}</button>` : `<button type="button" class="btn" data-facturar="${p.id}">Facturar</button>`) : ''}
+                ${p.estado === 'Recibido' ? `<button type="button" class="btn btn--quiet" data-cancelar="${p.id}">Cancelar</button>` : ''}
+              </div></td></tr>`;
+          }).join('')}</tbody></table>` : `<div class="vacio"><strong>${filtro === 'activos' ? 'No hay pedidos en curso' : 'Nada por aquí'}</strong>Los pedidos que hagan desde la carta aparecen aquí al instante.</div>`}</div>`;
+      } else {
+        const lista2 = facts.filter((f) => !busqueda || `${f.serie}-${f.numero} ${f.nit} ${f.nombre} ${f.pedidoNumero}`.toLowerCase().includes(busqueda.toLowerCase()));
+        cuerpo = `<div class="herramientas">${tabs}<input class="control buscar" id="buscar" type="search" placeholder="Buscar por número, NIT o nombre" value="${escapar(busqueda)}" aria-label="Buscar facturas" /></div>
+          <div class="hoja tabla-scroll">${lista2.length ? `<table class="cola"><thead><tr><th>Factura</th><th>Fecha</th><th>NIT</th><th>Nombre</th><th class="num">Pedido</th><th>Pago</th><th class="num">Total</th><th>Estado</th><th class="num">Acciones</th></tr></thead><tbody>
+          ${lista2.map((f) => `<tr><td class="mono">${f.serie}-${f.numero}</td><td class="mono">${new Date(f.fecha).toLocaleDateString('es-GT')} ${hora(f.fecha)}</td><td class="mono">${escapar(f.nit)}</td><td>${escapar(f.nombre)}</td><td class="num">${f.pedidoNumero}</td><td>${f.metodo}</td><td class="num">${quetzales(f.total)}</td>
+            <td><span class="estado ${f.anulada ? 'estado--Anulada' : ''}">${f.anulada ? 'Anulada' : 'Vigente'}</span></td>
+            <td><div class="acciones"><button type="button" class="btn" data-ver="${f.id}">Ver e imprimir</button>${!f.anulada && u.rol === 'encargado' ? `<button type="button" class="btn btn--quiet" data-anular="${f.id}">Anular</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`
+            : `<div class="vacio"><strong>${busqueda ? 'Sin resultados' : 'Aún no hay facturas'}</strong>${busqueda ? 'Pruebe con otro número o NIT.' : 'Facture un pedido listo o entregado desde la cola.'}</div>`}</div>`;
+      }
+
+      vista.innerHTML = `<div class="cabecera"><div><h1>${pestana === 'cola' ? 'Pedidos' : 'Facturas'}</h1><p>${new Date().toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' })}, se actualiza solo</p></div></div>${cifras}${cuerpo}`;
+
+      vista.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => { pestana = b.dataset.tab!; history.replaceState(null, '', pestana === 'facturas' ? '?ver=facturas' : location.pathname); pintar(); }));
+      vista.querySelectorAll<HTMLElement>('[data-filtro]').forEach((b) => b.addEventListener('click', () => { filtro = b.dataset.filtro as typeof filtro; pintar(); }));
+      vista.querySelectorAll<HTMLElement>('[data-avanzar]').forEach((b) => b.addEventListener('click', () => {
+        const p = lista.find((x) => x.id === b.dataset.avanzar)!; recientes.delete(p.id);
+        cambiarEstado(p.id, b.dataset.a as EstadoPedido); aviso(`Pedido ${p.numero}: ${b.dataset.a!.toLowerCase()}`);
+      }));
+      vista.querySelectorAll<HTMLElement>('[data-cancelar]').forEach((b) => b.addEventListener('click', async () => {
+        const p = lista.find((x) => x.id === b.dataset.cancelar)!;
+        if (await confirmar(`¿Cancelar el pedido ${p.numero}?`, `${escapar(p.cliente)} verá que su pedido fue cancelado.`, 'Cancelar pedido')) { cambiarEstado(p.id, 'Cancelado'); aviso(`Pedido ${p.numero} cancelado`); }
+      }));
+      vista.querySelectorAll<HTMLElement>('[data-facturar]').forEach((b) => b.addEventListener('click', () => facturar(lista.find((x) => x.id === b.dataset.facturar)!, u, pintar)));
+      vista.querySelectorAll<HTMLElement>('[data-ver]').forEach((b) => b.addEventListener('click', () => verFactura(facturas().find((x) => x.id === b.dataset.ver)!)));
+      vista.querySelectorAll<HTMLElement>('[data-anular]').forEach((b) => b.addEventListener('click', async () => {
+        const f = facturas().find((x) => x.id === b.dataset.anular)!;
+        if (await confirmar(`¿Anular la factura ${f.serie}-${f.numero}?`, 'Quedará marcada como anulada y el pedido volverá a estar por facturar.', 'Anular factura')) { anularFactura(f.id); aviso(`Factura ${f.serie}-${f.numero} anulada`); }
+      }));
+      const buscar = vista.querySelector<HTMLInputElement>('#buscar');
+      buscar?.addEventListener('input', () => { busqueda = buscar.value; pintar(); const n = vista.querySelector<HTMLInputElement>('#buscar')!; n.focus(); n.setSelectionRange(busqueda.length, busqueda.length); });
+    };
+
+    pintar();
+    // Pedidos nuevos desde la carta (otra pestaña) y reloj de espera
+    alCambiar(() => {
+      const ahora = pedidos();
+      ahora.filter((p) => !conocidos.has(p.id)).forEach((p) => { recientes.add(p.id); aviso(`Nuevo pedido ${p.numero} de ${p.cliente}`); });
+      conocidos = new Set(ahora.map((p) => p.id));
+      if (!document.querySelector('dialog[open]')) pintar();
+    });
+    setInterval(() => { if (!document.querySelector('dialog[open]') && !(document.activeElement instanceof HTMLInputElement)) pintar(); }, 30000);
+  });
+</script>

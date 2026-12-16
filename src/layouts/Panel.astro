@@ -1,0 +1,27 @@
+---
+// Plantilla de las pantallas del personal (pedidos y precios)
+import Base from './Base.astro';
+import '../styles/panel.css';
+import { ruta } from '../lib/datos';
+interface Props { titulo: string; activo: 'pedidos' | 'precios'; }
+const { titulo, activo } = Astro.props;
+---
+<Base titulo={`${titulo} | Mesa Pacaya`} descripcion="Pantalla del personal de Mesa Pacaya.">
+  <header class="barra">
+    <div class="container barra__in">
+      <a class="marca" href={ruta('/')}>Mesa Pacaya<small>Personal</small></a>
+      <nav class="pestanas" aria-label="Pantallas del personal">
+        <a href={ruta('/pedidos')} aria-current={activo === 'pedidos' ? 'page' : undefined}>Pedidos</a>
+        <a href={ruta('/precios')} aria-current={activo === 'precios' ? 'page' : undefined} id="pestana-precios">Precios</a>
+      </nav>
+      <div class="usuario" id="usuario" hidden>
+        <span id="usuario-nombre"></span>
+        <button type="button" class="btn btn--quiet" id="salir">Salir</button>
+      </div>
+    </div>
+  </header>
+  <main class="container pagina" id="vista">
+    <noscript><p>Esta pantalla necesita JavaScript para mostrar los pedidos.</p></noscript>
+  </main>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+</Base>
