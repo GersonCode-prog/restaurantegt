@@ -1,0 +1,152 @@
+---
+import App from '../../layouts/App.astro';
+---
+<App pagina="salon">
+  <script>
+    import {
+      mesas, cuentas, platillos, insumos, disponible, estadoMesa, abrirCuenta, enviarComanda, comandasDe, subtotalCuenta, pedirCuenta,
+      cancelarCuenta, actualizarReserva, alCambiar, quetzales, escapar, minutosDesde, hora, CATEGORIAS, type Cuenta, type Linea, type Mesa, type Usuario, type Categoria,
+    } from '../../lib/datos';
+    import { montarApp, ventana, aviso, confirmar, chip, vacio, $, $$ } from '../../lib/panel';
+
+    let vista: HTMLElement; let usuario: Usuario;
+    let abierta: string | null = new URLSearchParams(location.search).get('cuenta');
+    let ronda: Linea[] = []; let categoria: Categoria = 'platos';
+
+    const titulo = (c: Cuenta) => c.tipo === 'Mesa' ? `Mesa ${mesas().find((m) => m.id === c.mesaId)?.numero ?? ''}` : `${c.tipo === 'Llevar' ? 'Para llevar' : 'Domicilio'}, ${c.cliente}`;
+    const claseEstado = (e: string) => e.toLowerCase().replace(/ /g, '-');
+
+    function tarjetaMesa(m: Mesa) {
+      const { estado, cuenta, reserva } = estadoMesa(m);
+      let info = `<span>${m.capacidad} personas</span>`;
+      if (cuenta) info = `<span>${cuenta.personas} de ${m.capacidad}, ${escapar(cuenta.mesero || 'sin mesero')}</span><span>${minutosDesde(cuenta.abierta)} min abierta</span><span class="mesa__total">${quetzales(subtotalCuenta(cuenta.id))}</span>`;
+      else if (reserva) info = `<span>${reserva.hora}, ${escapar(reserva.nombre)}</span><span>${reserva.personas} personas</span>`;
+      return `<button type="button" class="mesa mesa--${claseEstado(estado)}${m.capacidad >= 8 ? ' mesa--grande' : ''}" data-mesa="${m.id}" aria-label="Mesa ${m.numero}, ${estado.toLowerCase()}">
+        <span class="mesa__num">${m.numero}</span>${chip(estado)}<span class="mesa__info">${info}</span></button>`;
+    }
+
+    function pintarPlano() {
+      const ms = mesas(); const estados = ms.map((m) => estadoMesa(m));
+      const ocupadas = estados.filter((e) => e.cuenta).length;
+      const abierto = estados.reduce((s, e) => s + (e.cuenta ? subtotalCuenta(e.cuenta.id) : 0), 0);
+      const llevar = cuentas().filter((c) => c.tipo === 'Llevar' && (c.estado === 'Abierta' || c.estado === 'Por cobrar'));
+      vista.innerHTML = `<header class="cabecera"><div><h1>Salón.</h1><p>${ocupadas} de ${ms.length} mesas ocupadas, ${quetzales(abierto)} en cuentas abiertas.</p></div>
+        <div class="acciones"><button type="button" class="btn" id="nueva-llevar">Cuenta para llevar</button></div></header>
+        <p class="leyenda" aria-label="Estados de las mesas">${['Libre', 'Ocupada', 'Por cobrar', 'Reservada'].map(chip).join('')}<span>Toque una mesa para abrirla o tomar el pedido.</span></p>
+        <div class="zonas" style="margin-top:var(--space-lg)">${(['Salón', 'Terraza', 'Barra'] as const).map((z) => `<section class="zona" aria-labelledby="z-${z}"><h2 id="z-${z}">${z}</h2>
+          <div class="plano">${ms.filter((m) => m.zona === z).map(tarjetaMesa).join('')}</div></section>`).join('')}
+        <section class="zona"><h2>Para llevar en salón</h2>${llevar.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Cuenta</th><th>Cliente</th><th>Estado</th><th class="num">Total</th><th></th></tr></thead><tbody>
+          ${llevar.map((c) => `<tr><td class="fuerte">${c.numero}</td><td>${escapar(c.cliente)}</td><td>${chip(c.estado)}</td><td class="num">${quetzales(subtotalCuenta(c.id))}</td><td><div class="acciones"><button type="button" class="btn btn--sm" data-abrir="${c.id}">Ver pedido</button></div></td></tr>`).join('')}
+          </tbody></table></div>` : vacio('Sin pedidos para llevar.', 'Los pedidos de la página aparecen aquí y en cocina.')}</section></div>`;
+      $$('[data-mesa]', vista).forEach((b) => b.addEventListener('click', () => tocarMesa(b.dataset.mesa!)));
+      $$('[data-abrir]', vista).forEach((b) => b.addEventListener('click', () => abrirToma(b.dataset.abrir!)));
+      $('#nueva-llevar', vista).addEventListener('click', nuevaLlevar);
+    }
+
+    function tocarMesa(id: string) {
+      const m = mesas().find((x) => x.id === id)!; const { cuenta, reserva } = estadoMesa(m);
+      if (cuenta) { abrirToma(cuenta.id); return; }
+      const opciones = Array.from({ length: m.capacidad + 2 }, (_, i) => i + 1);
+      const d = ventana(`Abrir mesa ${m.numero}`, `${reserva ? `<p class="well well--b">Reservada a las ${reserva.hora} para ${escapar(reserva.nombre)}, ${reserva.personas} personas.${reserva.nota ? ` ${escapar(reserva.nota)}.` : ''}</p>` : ''}
+        <div class="campo"><span id="lbl-personas">Personas</span><div class="seg" role="group" aria-labelledby="lbl-personas">${opciones.map((n) => `<button type="button" data-p="${n}" aria-pressed="${n === (reserva?.personas ?? 2) ? 'true' : 'false'}">${n}</button>`).join('')}</div></div>
+        <div class="campo"><label for="mesero-in">Mesero</label><input class="control" id="mesero-in" value="${escapar(usuario.rol === 'mesero' ? usuario.nombre : 'Josué Pérez')}" /></div>`,
+        `<button type="button" class="btn" data-cerrar>Volver</button>${reserva ? '<button type="button" class="btn" data-sin>Abrir sin la reserva</button>' : ''}<button type="button" class="btn btn--primario" data-abrir-mesa>${reserva ? 'Sentar la reserva' : 'Abrir mesa'}</button>`);
+      let personas = reserva?.personas ?? 2;
+      $$('[data-p]', d).forEach((b) => b.addEventListener('click', () => { personas = Number(b.dataset.p); $$('[data-p]', d).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
+      const abrir = (conReserva: boolean) => {
+        const c = abrirCuenta({ tipo: 'Mesa', mesaId: m.id, personas, mesero: $<HTMLInputElement>('#mesero-in', d).value.trim(), cliente: conReserva && reserva ? reserva.nombre : '' });
+        if (conReserva && reserva) actualizarReserva(reserva.id, { estado: 'Sentada' });
+        d.close(); aviso(`Mesa ${m.numero} abierta.`); abrirToma(c.id);
+      };
+      d.querySelector('[data-abrir-mesa]')!.addEventListener('click', () => abrir(true));
+      d.querySelector('[data-sin]')?.addEventListener('click', () => abrir(false));
+    }
+
+    function nuevaLlevar() {
+      const d = ventana('Cuenta para llevar', `<div class="campo"><label for="ll-nombre">Nombre del cliente</label><input class="control" id="ll-nombre" required /></div>
+        <div class="campo"><label for="ll-tel">Teléfono</label><input class="control" id="ll-tel" inputmode="tel" /></div><p class="error" id="ll-error" role="alert" hidden></p>`,
+        '<button type="button" class="btn" data-cerrar>Volver</button><button type="button" class="btn btn--primario" data-crear>Crear cuenta</button>');
+      d.querySelector('[data-crear]')!.addEventListener('click', () => {
+        const n = $<HTMLInputElement>('#ll-nombre', d);
+        if (!n.value.trim()) { const e = $('#ll-error', d); e.textContent = 'Escriba el nombre del cliente.'; e.hidden = false; n.setAttribute('aria-invalid', 'true'); n.focus(); return; }
+        const c = abrirCuenta({ tipo: 'Llevar', cliente: n.value.trim(), telefono: $<HTMLInputElement>('#ll-tel', d).value.trim(), mesero: usuario.nombre });
+        d.close(); abrirToma(c.id);
+      });
+    }
+
+    function abrirToma(id: string) { abierta = id; ronda = []; history.replaceState(null, '', `?cuenta=${id}`); pintarToma(); }
+    function cerrarToma() { abierta = null; ronda = []; history.replaceState(null, '', location.pathname); pintarPlano(); }
+
+    function pintarToma() {
+      const c = cuentas().find((x) => x.id === abierta);
+      if (!c || c.estado === 'Pagada' || c.estado === 'Cancelada') { cerrarToma(); return; }
+      vista.innerHTML = `<header class="cabecera"><div><h1>${escapar(titulo(c))}.</h1><p>Cuenta ${c.numero}${c.tipo === 'Mesa' ? `, ${c.personas} personas, ${escapar(c.mesero || 'sin mesero')}` : ''}, abierta a las ${hora(c.abierta)}.</p></div>
+        <div class="acciones"><button type="button" class="btn" id="volver">Volver al salón</button></div></header>
+        <div class="toma"><section class="toma__carta" aria-label="Carta">
+          <div class="seg" role="group" aria-label="Categoría">${CATEGORIAS.map((k) => `<button type="button" data-cat="${k.id}" aria-pressed="${k.id === categoria}">${k.nombre}</button>`).join('')}</div>
+          <div class="platos" id="platos"></div></section>
+          <aside class="pila"><section class="well ronda" aria-labelledby="t-ronda"><h2 id="t-ronda">Ronda nueva</h2><div id="ronda"></div>
+            <div class="campo"><label for="nota">Nota para cocina</label><input class="control" id="nota" placeholder="Sin cebolla, término medio" /></div>
+            <button type="button" class="btn btn--primario" id="enviar">Enviar a cocina</button></section>
+            <section class="well well--b" aria-labelledby="t-cuenta"><h2 id="t-cuenta">La cuenta</h2><div id="historial"></div>
+            <div class="acciones" style="margin-top:var(--space-md)"><button type="button" class="btn" id="pedir">Pedir la cuenta</button><button type="button" class="btn btn--peligro" id="cancelar">Cancelar</button></div></section></aside></div>`;
+      $('#volver', vista).addEventListener('click', cerrarToma);
+      $$('[data-cat]', vista).forEach((b) => b.addEventListener('click', () => { categoria = b.dataset.cat as Categoria; $$('[data-cat]', vista).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); pintarPlatos(); }));
+      $('#enviar', vista).addEventListener('click', () => {
+        if (!ronda.length) { aviso('Agregue al menos un platillo a la ronda.', 'alerta'); return; }
+        const k = enviarComanda(c.id, ronda, $<HTMLInputElement>('#nota', vista).value.trim());
+        ronda = []; $<HTMLInputElement>('#nota', vista).value = ''; pintarRonda(); aviso(`Comanda ${k.numero} enviada a cocina.`);
+      });
+      $('#pedir', vista).addEventListener('click', () => {
+        if (ronda.length) { aviso('Envíe o quite la ronda nueva antes de pedir la cuenta.', 'alerta'); return; }
+        if (!comandasDe(c.id).length) { aviso('La cuenta no tiene nada pedido.', 'alerta'); return; }
+        pedirCuenta(c.id); aviso(`${titulo(c)}: la cuenta pasó a caja.`); cerrarToma();
+      });
+      $('#cancelar', vista).addEventListener('click', async () => {
+        if (await confirmar('Cancelar la cuenta', 'Se cancelan las comandas que la cocina todavía no empezó. Lo ya cocinado queda en el inventario como consumido.', 'Cancelar cuenta')) { cancelarCuenta(c.id); aviso('Cuenta cancelada.'); cerrarToma(); }
+      });
+      pintarPlatos(); pintarRonda(); pintarHistorial();
+    }
+
+    function pintarPlatos() {
+      const inv = insumos();
+      $('#platos', vista).innerHTML = platillos().filter((p) => p.categoria === categoria).map((p) => {
+        const ok = disponible(p, inv);
+        return `<button type="button" class="plato-btn" data-plato="${p.id}" ${ok ? '' : 'disabled'}><b>${escapar(p.nombre)}</b><span>${ok ? quetzales(p.precio) : 'Agotado'}</span></button>`;
+      }).join('');
+      $$('[data-plato]', vista).forEach((b) => b.addEventListener('click', () => {
+        const p = platillos().find((x) => x.id === b.dataset.plato)!;
+        const l = ronda.find((x) => x.platilloId === p.id);
+        if (l) l.cantidad++; else ronda.push({ platilloId: p.id, nombre: p.nombre, precio: p.precio, cantidad: 1 });
+        pintarRonda();
+      }));
+    }
+
+    function pintarRonda() {
+      const caja = $('#ronda', vista);
+      if (!ronda.length) { caja.innerHTML = '<p class="muted">Toque los platillos de la carta para agregarlos.</p>'; return; }
+      caja.innerHTML = `<ul>${ronda.map((l, i) => `<li><span>${escapar(l.nombre)}</span><span class="cant"><button type="button" data-menos="${i}" aria-label="Quitar uno de ${escapar(l.nombre)}">−</button><span>${l.cantidad}</span><button type="button" data-mas="${i}" aria-label="Agregar uno de ${escapar(l.nombre)}">+</button></span><span class="num">${quetzales(l.precio * l.cantidad)}</span></li>`).join('')}</ul>
+        <div class="total-linea"><span>Ronda</span><strong>${quetzales(ronda.reduce((s, l) => s + l.precio * l.cantidad, 0))}</strong></div>`;
+      $$('[data-mas]', caja).forEach((b) => b.addEventListener('click', () => { ronda[Number(b.dataset.mas)].cantidad++; pintarRonda(); }));
+      $$('[data-menos]', caja).forEach((b) => b.addEventListener('click', () => { const l = ronda[Number(b.dataset.menos)]; l.cantidad--; if (!l.cantidad) ronda.splice(Number(b.dataset.menos), 1); pintarRonda(); }));
+    }
+
+    function pintarHistorial() {
+      const c = cuentas().find((x) => x.id === abierta); if (!c) return;
+      const ks = comandasDe(c.id);
+      $('#historial', vista).innerHTML = ks.length ? `${ks.map((k) => `<div class="historial-ronda"><div><strong>Comanda ${k.numero}, ${hora(k.creado)}</strong>${chip(k.estado)}</div>
+        ${k.lineas.map((l) => `<div><span>${l.cantidad} × ${escapar(l.nombre)}</span><span class="num">${quetzales(l.precio * l.cantidad)}</span></div>`).join('')}${k.nota ? `<div class="ticket__nota">${escapar(k.nota)}</div>` : ''}</div>`).join('')}
+        <div class="total-linea"><span>Total de la cuenta</span><strong>${quetzales(subtotalCuenta(c.id))}</strong></div>` : '<p class="muted">Todavía no se ha enviado nada a cocina.</p>';
+      $('#pedir', vista).toggleAttribute('disabled', c.estado === 'Por cobrar');
+      if (c.estado === 'Por cobrar') $('#pedir', vista).textContent = 'En caja';
+    }
+
+    function pintar() { if (abierta) { if ($('#historial', vista)) { const c = cuentas().find((x) => x.id === abierta); if (!c || c.estado === 'Pagada' || c.estado === 'Cancelada') cerrarToma(); else { pintarHistorial(); pintarPlatos(); } } else pintarToma(); } else pintarPlano(); }
+
+    montarApp('salon', (v, u) => {
+      vista = v; usuario = u; pintar();
+      alCambiar(pintar);
+      setInterval(() => { if (!abierta && !document.querySelector('dialog')) pintarPlano(); }, 30000);
+    });
+  </script>
+</App>

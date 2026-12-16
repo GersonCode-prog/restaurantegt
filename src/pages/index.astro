@@ -1,287 +1,385 @@
 ---
-// Página 1: la carta de Mesa Pacaya con la comanda para pedir
 import Base from '../layouts/Base.astro';
 import '../styles/menu.css';
 import { CATEGORIAS, RESTAURANTE, menuBase, quetzales, ruta } from '../lib/datos';
 
-const carta = menuBase();
-const foto = {
-  src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f9/Restaurant_in_Place_D%27Youville%2C_Quebec_City.jpg/1280px-Restaurant_in_Place_D%27Youville%2C_Quebec_City.jpg',
-  srcset: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f9/Restaurant_in_Place_D%27Youville%2C_Quebec_City.jpg/960px-Restaurant_in_Place_D%27Youville%2C_Quebec_City.jpg 960w, https://upload.wikimedia.org/wikipedia/commons/thumb/f/f9/Restaurant_in_Place_D%27Youville%2C_Quebec_City.jpg/1280px-Restaurant_in_Place_D%27Youville%2C_Quebec_City.jpg 1280w, https://upload.wikimedia.org/wikipedia/commons/thumb/f/f9/Restaurant_in_Place_D%27Youville%2C_Quebec_City.jpg/1920px-Restaurant_in_Place_D%27Youville%2C_Quebec_City.jpg 1920w',
+const plato = menuBase().find((p) => p.id === 'p5')!;
+const FOTOS: Record<string, { src: string; alt: string }> = {
+  hero: { src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/China-Beijing-pancakemaker-1230619.jpg/1280px-China-Beijing-pancakemaker-1230619.jpg', alt: 'Cocinero volteando masa sobre un comal caliente' },
+  desayunos: { src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b1/Two_fried_eggs.jpg/1280px-Two_fried_eggs.jpg', alt: 'Dos huevos estrellados en la sartén' },
+  platos: { src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8a/Capsicum_baccatum_in_Sa%C3%BAde_flea_market%2C_S%C3%A3o_Paulo%2C_Brazil.jpg/1280px-Capsicum_baccatum_in_Sa%C3%BAde_flea_market%2C_S%C3%A3o_Paulo%2C_Brazil.jpg', alt: 'Cuencos llenos de chiles de colores' },
+  antojitos: { src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/Kneading_bread_by_hand.jpg/1280px-Kneading_bread_by_hand.jpg', alt: 'Manos amasando sobre la mesa' },
+  bebidas: { src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/24/Espresso_Coffee_01.jpg/1280px-Espresso_Coffee_01.jpg', alt: 'Taza de café recién servido' },
+  postres: { src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/43/%22_13_ITALY_Chocolate_melted_-_italian_premium_chocolate_top_quality.JPG/1280px-%22_13_ITALY_Chocolate_melted_-_italian_premium_chocolate_top_quality.JPG', alt: 'Cuchara con chocolate derretido' },
 };
+const CREDITOS = [
+  ['comal', 'ermell', 'CC BY-SA 4.0', 'https://commons.wikimedia.org/wiki/File:China-Beijing-pancakemaker-1230619.jpg'],
+  ['huevos', 'Balise42', 'CC BY-SA 4.0', 'https://commons.wikimedia.org/wiki/File:Two_fried_eggs.jpg'],
+  ['chiles', 'Wilfredor', 'CC BY-SA 4.0', 'https://commons.wikimedia.org/wiki/File:Capsicum_baccatum_in_Sa%C3%BAde_flea_market,_S%C3%A3o_Paulo,_Brazil.jpg'],
+  ['masa', 'Anna.Massini', 'CC BY 4.0', 'https://commons.wikimedia.org/wiki/File:Kneading_bread_by_hand.jpg'],
+  ['café', 'Jubair1985', 'CC0', 'https://commons.wikimedia.org/wiki/File:Espresso_Coffee_01.jpg'],
+  ['chocolate', 'Andrea Pavanello', 'CC BY-SA 3.0 IT', 'https://commons.wikimedia.org/wiki/File:%22_13_ITALY_Chocolate_melted_-_italian_premium_chocolate_top_quality.JPG'],
+];
+const HORAS = Array.from({ length: 26 }, (_, i) => `${String(8 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 ---
-<Base titulo="Mesa Pacaya | Cocina guatemalteca en zona 4">
+<Base titulo="Mesa Pacaya | Cocina chapina en la zona 4">
   <header class="nav">
     <div class="container nav__in">
       <a class="marca" href={ruta('/')}>Mesa Pacaya</a>
+      <div class="buscar" role="search">
+        <label class="visually-hidden" for="buscar">Buscar en la carta</label>
+        <input class="control" id="buscar" type="search" placeholder="Buscar en la carta: pepián, atol, shuco" autocomplete="off" />
+      </div>
       <nav class="nav__links" aria-label="Secciones">
         <a href="#carta">Carta</a>
-        <a href="#visita">Horario</a>
+        <a href="#reservar">Reservar</a>
+        <a href="#seguir">Mi pedido</a>
+        <button type="button" class="btn btn--sm btn--primario" id="nav-comanda">Pedido <span class="contador" id="nav-n">0</span></button>
       </nav>
-      <a class="btn btn--primary btn--sm" href="#carta">Pedir ahora</a>
     </div>
   </header>
 
   <main>
-    <section class="portada">
-      <div class="container grid">
-        <h1>Cocina chapina, servida a su hora.</h1>
-        <div class="portada__pie">
-          <div class="portada__texto">
-            <p class="lead">Elija en la carta y la cocina recibe su pedido al instante.</p>
-            <div class="acciones">
-              <a class="btn btn--primary" href="#carta">Ver la carta y pedir</a>
-              <a class="btn" href="#visita">Horario y dirección</a>
-            </div>
+    <section class="portada" aria-labelledby="titulo">
+      <div class="container portada__in">
+        <div>
+          <h1 id="titulo"><span id="hoy-nombre">{plato.nombre}</span>, <span class="precio" id="hoy-precio">Q{plato.precio}</span>.</h1>
+          <p class="lead">El plato del día: para llevar, a domicilio o en su mesa.</p>
+          <div class="portada__acciones">
+            <button type="button" class="btn btn--primario" id="agregar-hoy">Agregar al pedido</button>
+            <a class="btn" href="#reservar">Reservar mesa</a>
           </div>
-          <dl class="hoy" aria-label="Hoy en Mesa Pacaya">
-            <dt>Hoy</dt><dd id="hoy-estado">Lunes a sábado desde las 07:00</dd>
-            <dt>Horario</dt><dd class="mono" id="hoy-horario">07:00 a 21:00</dd>
-            <dt>Dónde</dt><dd>{RESTAURANTE.direccion}</dd>
-          </dl>
         </div>
+        <figure class="foto foto--hero" data-slot="hero" data-alt={FOTOS.hero.alt}>
+          <img src={FOTOS.hero.src} alt={FOTOS.hero.alt} width="1280" height="960" fetchpriority="high" />
+          <p class="sello" data-keep>Abierto <span id="sello-hora">hasta las 21:00</span><small>{RESTAURANTE.telefono}</small></p>
+        </figure>
       </div>
     </section>
 
-    <section class="del-dia" aria-labelledby="titulo-dia">
-      <div class="container grid">
-        <div class="del-dia__texto">
-          <h2 id="titulo-dia">Hoy sale pepián de pollo</h2>
-          <p>Con arroz y tamalitos, mientras dure la olla.</p>
-        </div>
-        <div class="del-dia__precio">
-          <span class="del-dia__cifra" data-dia-precio>{quetzales(carta.find((p) => p.id === 'p5')!.precio)}</span>
-          <button type="button" class="btn btn--primary" data-agregar="p5">Agregar a la comanda</button>
-        </div>
+    <section class="hechos" aria-label="Datos para pedir">
+      <div class="container">
+        <dl>
+          <div><dt>Envío a {RESTAURANTE.zonasEnvio.join(', ').replace(/, ([^,]*)$/, ' y $1')}.</dt><dd>{quetzales(RESTAURANTE.envio).replace('.00', '')}</dd></div>
+          <div><dt>Platillos en la carta, de desayuno a postre.</dt><dd id="n-platillos">20</dd></div>
+          <div><dt>Mesas entre salón, terraza y barra.</dt><dd>12</dd></div>
+          <div><dt>Su factura sale con NIT o consumidor final.</dt><dd>NIT</dd></div>
+        </dl>
       </div>
     </section>
 
-    <section class="carta-sec" id="carta" aria-labelledby="titulo-carta">
-      <div class="container grid">
-        <div class="carta-cab">
-          <h2 id="titulo-carta">La carta</h2>
-          <nav class="indice" aria-label="Categorías">
-            {CATEGORIAS.map((c) => <a href={`#${c.id}`}>{c.nombre}</a>)}
-          </nav>
-        </div>
-
-        <div class="hoja" id="hoja">
-          {CATEGORIAS.map((c) => (
-            <section class="categoria" id={c.id} aria-labelledby={`cat-${c.id}`}>
-              <div class="categoria__cab"><h3 id={`cat-${c.id}`}>{c.nombre}</h3><p>{c.horario}</p></div>
-              {carta.filter((p) => p.categoria === c.id).map((p) => (
-                <div class:list={['plato', { 'plato--agotado': !p.disponible }]} data-plato={p.id}>
-                  <div>
-                    <p class="plato__nombre">{p.nombre}</p>
-                    <p class="plato__desc">{p.descripcion}</p>
-                  </div>
-                  <span class="plato__precio" data-precio>{quetzales(p.precio)}</span>
-                  {p.disponible
-                    ? <button type="button" class="btn btn--sm" data-agregar={p.id} aria-label={`Agregar ${p.nombre}`}>Agregar</button>
-                    : <span class="plato__agotado">Agotado hoy</span>}
-                </div>
-              ))}
-            </section>
+    <section class="carta" id="carta" aria-labelledby="t-carta">
+      <div class="container">
+        <div class="carta__cab"><h2 id="t-carta">La carta.</h2><p>Elija una sección o busque arriba. Lo agotado se marca solo, según la cocina.</p></div>
+        <div class="rail" role="group" aria-label="Secciones de la carta">
+          {CATEGORIAS.map((k, i) => (
+            <button type="button" data-cat={k.id} aria-pressed={i === 1 ? 'true' : 'false'}>
+              <figure class="rail__foto" data-slot={k.id} data-alt={FOTOS[k.id].alt} style="margin:0"><img src={FOTOS[k.id].src} alt="" width="640" height="480" loading="lazy" /></figure>
+              <span class="rail__txt"><strong>{k.nombre}</strong><span>{k.horario}</span></span>
+            </button>
           ))}
         </div>
-
-        <aside class="comanda" id="comanda" aria-labelledby="titulo-comanda">
-          <div class="comanda__cab">
-            <h2 id="titulo-comanda">Su comanda</h2>
-            <span id="comanda-cuenta">Vacía</span>
-            <button type="button" class="btn btn--sm cerrar-comanda" id="cerrar-comanda">Cerrar</button>
-          </div>
-          <div id="comanda-cuerpo">
-            <p class="comanda__vacia">Elija platillos de la carta; aparecen aquí con su precio.</p>
-          </div>
-        </aside>
-        <button type="button" class="btn btn--primary abrir-comanda" id="abrir-comanda" hidden aria-controls="comanda" aria-expanded="false">
-          <span>Ver comanda</span><span class="mono" id="abrir-total">Q0.00</span>
-        </button>
+        <div class="carta__cuerpo">
+          <div class="lista" id="lista" aria-live="polite"></div>
+          <aside class="comanda" id="comanda" aria-labelledby="t-comanda">
+            <div class="comanda__cab"><h3 id="t-comanda">Su pedido</h3><button type="button" class="btn btn--sm comanda__cerrar" id="cerrar-comanda">Cerrar</button></div>
+            <div class="comanda__cuerpo">
+              <div class="opciones" role="group" aria-label="Cómo lo quiere">
+                <button type="button" data-tipo="Llevar" aria-pressed="true">Para llevar<small>Lo recoge en la 7a. avenida</small></button>
+                <button type="button" data-tipo="Domicilio" aria-pressed="false">A domicilio<small>Envío {quetzales(RESTAURANTE.envio)}</small></button>
+              </div>
+              <div id="lineas"></div>
+              <button type="button" class="btn btn--primario" id="continuar">Continuar</button>
+            </div>
+          </aside>
+        </div>
       </div>
     </section>
 
-    <figure class="salon" data-slot="salon" data-alt="El salón de Mesa Pacaya">
-      <img src={foto.src} srcset={foto.srcset} sizes="100vw" width="7438" height="5040" alt="Salón de restaurante con lámparas de papel y barra al fondo" loading="lazy" />
-    </figure>
-
-    <section class="visita" id="visita" aria-labelledby="titulo-visita">
-      <div class="container grid">
-        <div class="visita__cab">
-          <h2 id="titulo-visita">Venga o pida para llevar</h2>
-          <div class="visita__datos">
-            <p>{RESTAURANTE.direccion}</p>
-            <p>Teléfono <a class="enlace mono" href={`tel:${RESTAURANTE.telefono.replace('-', '')}`}>{RESTAURANTE.telefono}</a></p>
-            <p><a class="enlace" href="#carta">Pedir desde la carta</a></p>
+    <section class="reservar" id="reservar" aria-labelledby="t-reservar">
+      <div class="container reservar__in">
+        <div>
+          <h2 id="t-reservar">Reserve su mesa.</h2>
+          <p>Le confirmamos por teléfono. Grupos de más de 8, llámenos al {RESTAURANTE.telefono}.</p>
+          <ul class="mis-reservas" id="mis-reservas" aria-label="Sus reservas" hidden></ul>
+        </div>
+        <form class="well" id="form-reserva" novalidate>
+          <div class="filas">
+            <div class="campo"><label for="r-fecha">Fecha</label><input class="control" type="date" id="r-fecha" required /></div>
+            <div class="campo"><label for="r-hora">Hora</label><select class="control" id="r-hora">{HORAS.map((h) => <option selected={h === '13:00'}>{h}</option>)}</select></div>
           </div>
+          <div class="campo"><span id="l-personas">Personas</span>
+            <div class="opciones opciones--chicas" role="group" aria-labelledby="l-personas">{[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <button type="button" data-personas={n} aria-pressed={n === 2 ? 'true' : 'false'}>{n}</button>)}</div>
+          </div>
+          <div class="filas">
+            <div class="campo"><label for="r-nombre">Nombre</label><input class="control" id="r-nombre" autocomplete="name" required /></div>
+            <div class="campo"><label for="r-tel">Teléfono</label><input class="control" id="r-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="5555-1234" required /></div>
+          </div>
+          <div class="campo"><label for="r-nota">Algo que debamos saber</label><input class="control" id="r-nota" placeholder="Cumpleaños, silla para bebé, terraza" /></div>
+          <p class="error" id="r-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn--primario">Pedir la reserva</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="seguir" id="seguir" aria-labelledby="t-seguir">
+      <div class="container seguir__in">
+        <div>
+          <h2 id="t-seguir">Siga su pedido.</h2>
+          <p>Se actualiza solo mientras la cocina avanza. También puede buscarlo con su número y teléfono.</p>
         </div>
-        <div class="visita__tabla">
-          <table>
-            <caption class="visually-hidden">Horario de atención</caption>
-            <thead><tr><th scope="col">Días</th><th scope="col" class="num">Abre</th><th scope="col" class="num">Cierra</th></tr></thead>
-            <tbody>
-              {RESTAURANTE.horario.map((h) => <tr><td>{h.dias}</td><td class="num">{h.abre}</td><td class="num">{h.cierra}</td></tr>)}
-            </tbody>
-          </table>
+        <div id="seguimiento"></div>
+      </div>
+    </section>
+
+    <section class="visita" aria-labelledby="t-visita">
+      <div class="container visita__in">
+        <div>
+          <h2 id="t-visita">Venga a la zona 4.</h2>
+          <div class="datos"><p>{RESTAURANTE.direccion}.</p><p>Teléfono <a class="enlace" href={`tel:${RESTAURANTE.telefono.replace('-', '')}`}>{RESTAURANTE.telefono}</a></p></div>
         </div>
+        <table class="horario" aria-label="Horario">
+          <tbody>{RESTAURANTE.horario.map((h, i) => <tr data-fila={i}><th scope="row">{h.dias}</th><td>{h.abre} a {h.cierra}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="cierre" aria-labelledby="t-cierre">
+      <div class="container cierre__in">
+        <h2 id="t-cierre">Pida antes de las <span id="cierre-hora">21:00</span>.</h2>
+        <a class="btn btn--primario" href="#carta">Armar mi pedido</a>
       </div>
     </section>
   </main>
 
-  <footer class="pie">
-    <div class="container grid">
-      <p class="carta-firma">Gracias por comer con nosotros. Cada recado se muele aquí, cada mañana.</p>
-      <p class="pie__firma">La cocina de Mesa Pacaya</p>
-      <nav class="pie__nav" aria-label="Personal">
-        <p>Personal del restaurante</p>
-        <a href={ruta('/pedidos')}>Pedidos de cocina</a>
-        <a href={ruta('/precios')}>Precios de la carta</a>
-      </nav>
-      <div class="pie__creditos">
-        <span>Fotografía: <a href="https://commons.wikimedia.org/wiki/File:Restaurant_in_Place_D%27Youville,_Quebec_City.jpg">Wilfredor</a> (CC0, Wikimedia Commons)</span>
-        <span>Restaurante ficticio de demostración. Los pedidos se guardan solo en este navegador.</span>
+  <footer class="colofon">
+    <div class="container">
+      <p class="colofon__marca" aria-hidden="true">Mesa Pacaya</p>
+      <div class="colofon__grid">
+        <div><p class="colofon__titulo">Restaurante</p><p>{RESTAURANTE.razonSocial}</p><p>NIT {RESTAURANTE.nit}</p><p>{RESTAURANTE.direccion}</p></div>
+        <div><p class="colofon__titulo">Personal</p><p><a href={ruta('/personal/')}>Entrada del personal</a></p><p>Mesero, cocina, caja y encargado; contraseña 12345.</p></div>
+        <div><p class="colofon__titulo">Demostración</p><p>Sitio ficticio. Los pedidos se guardan solo en este navegador y las facturas no son FEL.</p></div>
+        <div><p class="colofon__titulo">Fotos de Wikimedia Commons</p>{CREDITOS.map(([que, autor, lic, url]) => <p>{que}: <a href={url}>{autor}</a>, {lic}</p>)}</div>
       </div>
     </div>
   </footer>
 
+  <button type="button" class="btn btn--primario abrir-comanda" id="abrir-comanda" hidden>Ver pedido <span id="abrir-total">Q0.00</span></button>
+  <div class="velo" id="velo" hidden></div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
   <script>
-    import { platillos, crearPedido, pedidos, alCambiar, quetzales, escapar, nitValido, formatoNit, RESTAURANTE, type Linea, type EstadoPedido } from '../lib/datos';
+    import {
+      platillos, insumos, disponible, pedidoWeb, cuentas, comandasDe, subtotalCuenta, envioDe, crearReserva, reservas, alCambiar, nitValido, formatoNit,
+      quetzales, escapar, hora, hoy, RESTAURANTE, CATEGORIAS, type Categoria, type TipoCuenta, type Cuenta, type Linea,
+    } from '../lib/datos';
 
-    const CLAVE_CARRITO = 'rg_carrito';
-    const CLAVE_MIO = 'rg_mipedido';
-    let carrito: Linea[] = [];
-    try { carrito = JSON.parse(sessionStorage.getItem(CLAVE_CARRITO) || '[]'); } catch { carrito = []; }
-    const guardarCarrito = () => sessionStorage.setItem(CLAVE_CARRITO, JSON.stringify(carrito));
-    const $ = (id: string) => document.getElementById(id)!;
+    document.documentElement.classList.add('js');
+    const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
+    const $$ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => [...r.querySelectorAll<T>(s)];
+    const aviso = (t: string) => { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; $('#toasts').append(e); setTimeout(() => e.remove(), 4000); };
+    const leerSesion = <T,>(k: string, d: T): T => { try { return JSON.parse(sessionStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
+    const leerLocal = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
 
-    // Horario de hoy (abierto o cerrado según la hora)
-    function pintarHoy() {
-      const d = new Date(); const dia = d.getDay();
-      const h = dia === 0 ? RESTAURANTE.horario[2] : dia >= 5 ? RESTAURANTE.horario[1] : RESTAURANTE.horario[0];
-      const ahora = d.getHours() * 60 + d.getMinutes();
-      const aMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
-      const abierto = ahora >= aMin(h.abre) && ahora < aMin(h.cierra);
-      const nombreDia = d.toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' });
-      $('hoy-estado').innerHTML = `<span class="${abierto ? 'estado-abierto' : 'estado-cerrado'}">${abierto ? 'Abierto ahora' : 'Cerrado ahora'}</span>, ${escapar(nombreDia)}`;
-      $('hoy-horario').textContent = `${h.abre} a ${h.cierra}`;
+    let carrito: Record<string, number> = leerSesion('rg_carrito', {});
+    let tipo: TipoCuenta = leerSesion('rg_tipo', 'Llevar');
+    let categoria: Categoria = 'platos';
+    const guardarCarrito = () => { sessionStorage.setItem('rg_carrito', JSON.stringify(carrito)); sessionStorage.setItem('rg_tipo', JSON.stringify(tipo)); };
+
+    // ---------- Horario ----------
+    const indice = (d: number) => (d === 0 ? 2 : d >= 5 ? 1 : 0);
+    function horarioHoy() { return indice(new Date().getDay()); }
+    function pintarHorario() {
+      const i = horarioHoy(); const h = RESTAURANTE.horario[i]; const ahora = new Date(); const min = ahora.getHours() * 60 + ahora.getMinutes();
+      const [ah, am] = h.abre.split(':').map(Number); const [ch, cm] = h.cierra.split(':').map(Number);
+      const abierto = min >= ah * 60 + am && min < ch * 60 + cm;
+      $('#sello-hora').textContent = abierto ? `hasta las ${h.cierra}` : min < ah * 60 + am ? `hoy desde las ${h.abre}` : `mañana desde las ${RESTAURANTE.horario[indice((new Date().getDay() + 1) % 7)].abre}`;
+      $('#sello-hora').parentElement!.firstChild!.textContent = abierto ? 'Abierto ' : 'Cerrado, ';
+      $('#cierre-hora').textContent = h.cierra;
+      if (!abierto) $('#t-cierre').textContent = min < ah * 60 + am ? `Abrimos a las ${h.abre}.` : `Mañana abrimos a las ${RESTAURANTE.horario[indice((new Date().getDay() + 1) % 7)].abre}.`;
+      $$('[data-fila]').forEach((tr) => { tr.classList.toggle('hoy', Number(tr.dataset.fila) === i); });
     }
 
-    // Precios y disponibilidad vienen de lo que guarda el encargado
+    // ---------- Carta ----------
+    const lineas = (): Linea[] => { const ps = platillos(); return Object.entries(carrito).map(([id, n]) => { const p = ps.find((x) => x.id === id); return p ? { platilloId: id, nombre: p.nombre, precio: p.precio, cantidad: n } : null; }).filter((x): x is Linea => !!x && x.cantidad > 0); };
+    const subtotal = () => lineas().reduce((s, l) => s + l.precio * l.cantidad, 0);
+    const total = () => subtotal() + (tipo === 'Domicilio' && subtotal() ? RESTAURANTE.envio : 0);
+
     function pintarCarta() {
-      const lista = platillos();
-      document.querySelectorAll<HTMLElement>('[data-plato]').forEach((fila) => {
-        const p = lista.find((x) => x.id === fila.dataset.plato);
-        if (!p) { fila.hidden = true; return; }
-        fila.querySelector('[data-precio]')!.textContent = quetzales(p.precio);
-        fila.classList.toggle('plato--agotado', !p.disponible);
-        const actual = fila.querySelector('[data-agregar], .plato__agotado');
-        const nuevo = p.disponible
-          ? Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn--sm', textContent: 'Agregar' })
-          : Object.assign(document.createElement('span'), { className: 'plato__agotado', textContent: 'Agotado hoy' });
-        if (p.disponible) { nuevo.setAttribute('data-agregar', p.id); nuevo.setAttribute('aria-label', `Agregar ${p.nombre}`); }
-        actual?.replaceWith(nuevo);
-      });
-      // Platillos que el encargado agregó después
-      lista.filter((p) => !document.querySelector(`[data-plato="${p.id}"]`)).forEach((p) => {
-        const fila = document.createElement('div'); fila.className = 'plato'; fila.dataset.plato = p.id;
-        fila.innerHTML = `<div><p class="plato__nombre">${escapar(p.nombre)}</p><p class="plato__desc">${escapar(p.descripcion)}</p></div><span class="plato__precio" data-precio>${quetzales(p.precio)}</span>${p.disponible ? `<button type="button" class="btn btn--sm" data-agregar="${p.id}" aria-label="Agregar ${escapar(p.nombre)}">Agregar</button>` : '<span class="plato__agotado">Agotado hoy</span>'}`;
-        document.getElementById(p.categoria)?.append(fila);
-      });
-      const dia = lista.find((x) => x.id === 'p5');
-      if (dia) { document.querySelector('[data-dia-precio]')!.textContent = quetzales(dia.precio); const b = document.querySelector<HTMLButtonElement>('.del-dia [data-agregar]')!; b.disabled = !dia.disponible; b.textContent = dia.disponible ? 'Agregar a la comanda' : 'Se terminó por hoy'; }
-      // Ajusta la comanda si cambió un precio o se agotó un platillo
-      carrito = carrito.filter((l) => lista.find((p) => p.id === l.platilloId)?.disponible).map((l) => ({ ...l, precio: lista.find((p) => p.id === l.platilloId)!.precio }));
-      guardarCarrito();
+      const inv = insumos(); const ps = platillos(); const q = $<HTMLInputElement>('#buscar').value.trim().toLowerCase();
+      const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const lista = q ? ps.filter((p) => norm(`${p.nombre} ${p.descripcion}`).includes(norm(q))) : ps.filter((p) => p.categoria === categoria);
+      const visibles = lista.filter((p) => p.disponible);
+      const titulo = q ? `Resultados para “${escapar(q)}”` : CATEGORIAS.find((k) => k.id === categoria)!.nombre;
+      $('#lista').innerHTML = `<h3>${titulo}</h3>${visibles.length ? `<ul class="platillos">${visibles.map((p) => { const ok = disponible(p, inv); const n = carrito[p.id] ?? 0;
+        return `<li class="platillo${ok ? '' : ' platillo--agotado'}${n ? ' platillo--en' : ''}"><div><h4>${escapar(p.nombre)}</h4><p>${escapar(p.descripcion)}</p></div>
+          <span class="platillo__precio">${quetzales(p.precio)}</span>
+          ${ok ? `<button type="button" class="btn btn--sm${n ? ' btn--primario' : ''}" data-agregar="${p.id}" aria-label="Agregar ${escapar(p.nombre)}${n ? `, lleva ${n}` : ''}">${n ? `Otro (${n})` : 'Agregar'}</button>` : '<button type="button" class="btn btn--sm" disabled>Agotado</button>'}</li>`; }).join('')}</ul>`
+        : `<p class="lista__aviso">${q ? 'No encontramos ese platillo. Pruebe con otra palabra.' : 'Esta sección no tiene platillos hoy.'}</p>`}`;
+      $$('[data-agregar]').forEach((b) => b.addEventListener('click', () => agregar(b.dataset.agregar!)));
+      $('#n-platillos').textContent = String(ps.filter((p) => p.disponible).length);
+      const hoyP = ps.find((p) => p.id === 'p5');
+      if (hoyP) { $('#hoy-nombre').textContent = hoyP.nombre; $('#hoy-precio').textContent = `Q${hoyP.precio % 1 ? hoyP.precio.toFixed(2) : hoyP.precio}`; const ok = disponible(hoyP, inv); const b = $<HTMLButtonElement>('#agregar-hoy'); b.disabled = !ok; b.textContent = ok ? 'Agregar al pedido' : 'Agotado por hoy'; }
     }
 
-    const PASOS: EstadoPedido[] = ['Recibido', 'En cocina', 'Listo', 'Entregado'];
-    const TEXTO_PASO: Record<string, string> = { Recibido: 'La cocina recibió su pedido', 'En cocina': 'Se está preparando', Listo: 'Listo para servir o recoger', Entregado: 'Entregado. Buen provecho.' };
+    function agregar(id: string) {
+      const p = platillos().find((x) => x.id === id); if (!p) return;
+      carrito[id] = (carrito[id] ?? 0) + 1; guardarCarrito(); pintarCarta(); pintarComanda();
+      aviso(`${p.nombre} en su pedido.`);
+    }
 
     function pintarComanda() {
-      const cuerpo = $('comanda-cuerpo');
-      const mio = pedidos().find((p) => p.id === localStorage.getItem(CLAVE_MIO));
-      const total = carrito.reduce((s, l) => s + l.precio * l.cantidad, 0);
-      const cantidad = carrito.reduce((s, l) => s + l.cantidad, 0);
-      $('abrir-total').textContent = quetzales(total);
-      $('abrir-comanda').hidden = !carrito.length && !(mio && !['Entregado', 'Cancelado'].includes(mio.estado));
-      if (mio && mio.estado !== 'Entregado' && mio.estado !== 'Cancelado' && !carrito.length) {
-        $('comanda-cuenta').textContent = 'Enviada';
-        const i = PASOS.indexOf(mio.estado);
-        cuerpo.innerHTML = `<p class="seguimiento__num">${mio.numero}</p><p>Su número de pedido, a nombre de ${escapar(mio.cliente)}.</p>
-          <ol class="pasos">${PASOS.slice(0, 3).map((p, k) => `<li class="${k < i ? 'hecho' : ''}" ${k === i ? 'aria-current="step"' : ''}><span>${p}</span><span class="mono">${k <= i ? 'Sí' : ''}</span></li>`).join('')}</ol>
-          <p aria-live="polite">${TEXTO_PASO[mio.estado]}</p>
-          <div class="total"><span>Total a pagar</span><strong>${quetzales(mio.total)}</strong></div>
-          <button type="button" class="btn" id="otro">Hacer otro pedido</button>`;
-        $('otro').addEventListener('click', () => { localStorage.removeItem(CLAVE_MIO); pintarComanda(); });
-        return;
-      }
-      if (mio?.estado === 'Cancelado' && !carrito.length) {
-        cuerpo.innerHTML = `<p class="error" style="margin-top:var(--space-md)">La cocina canceló el pedido ${mio.numero}. Pregunte en caja o vuelva a pedir.</p><button type="button" class="btn" id="otro">Entendido</button>`;
-        $('otro').addEventListener('click', () => { localStorage.removeItem(CLAVE_MIO); pintarComanda(); });
-        return;
-      }
-      $('comanda-cuenta').textContent = cantidad ? `${cantidad} ${cantidad === 1 ? 'platillo' : 'platillos'}` : 'Vacía';
-      if (!carrito.length) { cuerpo.innerHTML = '<p class="comanda__vacia">Elija platillos de la carta; aparecen aquí con su precio.</p>'; return; }
-      cuerpo.innerHTML = `${carrito.map((l, i) => `<div class="linea"><span class="linea__nombre">${escapar(l.nombre)}</span>
-          <span class="contador"><button type="button" data-menos="${i}" aria-label="Quitar uno de ${escapar(l.nombre)}">−</button><output aria-live="polite">${l.cantidad}</output><button type="button" data-mas="${i}" aria-label="Agregar uno de ${escapar(l.nombre)}">+</button></span>
-          <span class="linea__monto">${quetzales(l.precio * l.cantidad)}</span></div>`).join('')}
-        <div class="total"><span>Total</span><strong>${quetzales(total)}</strong></div>
-        <form id="form-pedido" novalidate>
-          <div class="campo"><label for="cliente">A nombre de</label><input class="control" id="cliente" name="cliente" autocomplete="given-name" required maxlength="40" /></div>
-          <div class="campo"><label for="entrega">Dónde lo recibe</label><select class="control" id="entrega" name="entrega">
-            ${['Para llevar', ...Array.from({ length: 8 }, (_, k) => `Mesa ${k + 1}`)].map((o) => `<option>${o}</option>`).join('')}</select></div>
-          <div class="campo"><label for="nota">Nota para la cocina</label><textarea class="control" id="nota" name="nota" maxlength="120" placeholder="Sin cebolla, término medio..."></textarea></div>
-          <fieldset class="factura-datos">
-            <legend>Datos para su factura</legend>
-            <div class="campo"><label for="nit">NIT</label><input class="control mono" id="nit" name="nit" value="CF" maxlength="15" autocomplete="off" aria-describedby="ayuda-nit" /><span class="ayuda" id="ayuda-nit">Escriba CF si no necesita NIT.</span></div>
-            <div class="campo"><label for="fnombre">Nombre en la factura</label><input class="control" id="fnombre" name="fnombre" maxlength="60" placeholder="Consumidor final" autocomplete="name" /></div>
-            <div class="campo"><label for="fdireccion">Dirección</label><input class="control" id="fdireccion" name="fdireccion" maxlength="80" placeholder="Ciudad" autocomplete="street-address" /></div>
-          </fieldset>
-          <p class="error" id="error-pedido" hidden></p>
-          <button type="submit" class="btn btn--primary">Enviar a cocina</button>
-        </form>`;
-      cuerpo.querySelectorAll<HTMLElement>('[data-mas]').forEach((b) => b.addEventListener('click', () => { carrito[Number(b.dataset.mas)].cantidad++; guardarCarrito(); pintarComanda(); }));
-      cuerpo.querySelectorAll<HTMLElement>('[data-menos]').forEach((b) => b.addEventListener('click', () => {
-        const i = Number(b.dataset.menos); carrito[i].cantidad--; if (carrito[i].cantidad <= 0) carrito.splice(i, 1); guardarCarrito(); pintarComanda();
-      }));
-      const form = $('form-pedido') as HTMLFormElement;
-      form.addEventListener('input', (e) => { (e.target as HTMLElement).removeAttribute('aria-invalid'); $('error-pedido').hidden = true; });
-      form.addEventListener('submit', (e) => {
+      const ls = lineas(); const n = ls.reduce((s, l) => s + l.cantidad, 0);
+      $('#nav-n').textContent = String(n);
+      $('#abrir-comanda').hidden = !n; $('#abrir-total').textContent = quetzales(total());
+      $$('[data-tipo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tipo === tipo)));
+      $('#lineas').innerHTML = ls.length ? `<ul class="lineas">${ls.map((l) => `<li><span>${escapar(l.nombre)}</span><span class="num">${quetzales(l.precio * l.cantidad)}</span>
+          <span class="cant"><button type="button" data-menos="${l.platilloId}" aria-label="Quitar uno de ${escapar(l.nombre)}">−</button><span>${l.cantidad}</span><button type="button" data-mas="${l.platilloId}" aria-label="Agregar uno de ${escapar(l.nombre)}">+</button></span></li>`).join('')}</ul>
+        ${tipo === 'Domicilio' ? `<p class="ayuda">Envío ${quetzales(RESTAURANTE.envio)} incluido en el total.</p>` : ''}
+        <div class="comanda__total"><span>Total</span><strong>${quetzales(total())}</strong></div>`
+        : '<div class="comanda__vacia"><strong>Todavía vacío.</strong><p>Agregue platillos de la carta y aquí se suman.</p></div>';
+      $<HTMLButtonElement>('#continuar').disabled = !ls.length;
+      $$('[data-mas]').forEach((b) => b.addEventListener('click', () => { carrito[b.dataset.mas!]++; guardarCarrito(); pintarComanda(); pintarCarta(); }));
+      $$('[data-menos]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.menos!; carrito[id]--; if (carrito[id] <= 0) delete carrito[id]; guardarCarrito(); pintarComanda(); pintarCarta(); }));
+    }
+
+    // Cajón de la comanda en pantallas chicas
+    const movil = () => matchMedia('(max-width: 64rem)').matches;
+    function abrirCajon() { if (!movil()) { $('#comanda').scrollIntoView({ behavior: 'smooth', block: 'start' }); $<HTMLButtonElement>('#continuar').focus({ preventScroll: true }); return; } $('#comanda').classList.add('abierta'); $('#velo').hidden = false; $<HTMLButtonElement>('#cerrar-comanda').focus(); }
+    function cerrarCajon() { $('#comanda').classList.remove('abierta'); $('#velo').hidden = true; }
+
+    // ---------- Datos del pedido ----------
+    function checkout() {
+      const ls = lineas(); if (!ls.length) return;
+      cerrarCajon();
+      const d = document.createElement('dialog'); d.className = 'dlg'; d.setAttribute('aria-labelledby', 'co-titulo');
+      d.innerHTML = `<form novalidate><div class="dlg__cab"><h2 id="co-titulo">${tipo === 'Domicilio' ? 'Pedido a domicilio' : 'Pedido para llevar'}</h2><button type="button" class="btn btn--sm" data-cerrar>Volver</button></div>
+        <div class="dlg__cuerpo">
+          <fieldset><legend>Quién pide</legend><div class="filas">
+            <div class="campo"><label for="co-nombre">Nombre</label><input class="control" id="co-nombre" autocomplete="name" required /></div>
+            <div class="campo"><label for="co-tel">Teléfono</label><input class="control" id="co-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="5555-1234" required /></div></div></fieldset>
+          ${tipo === 'Domicilio' ? `<fieldset><legend>A dónde</legend>
+            <div class="campo"><label for="co-dir">Dirección</label><input class="control" id="co-dir" autocomplete="street-address" placeholder="12 calle 4-55" required /></div>
+            <div class="filas"><div class="campo"><label for="co-zona">Zona</label><select class="control" id="co-zona">${RESTAURANTE.zonasEnvio.map((z) => `<option>${z}</option>`).join('')}</select></div>
+            <div class="campo"><label for="co-ref">Referencia</label><input class="control" id="co-ref" placeholder="Portón negro, apto. 3B" /></div></div></fieldset>` : ''}
+          <fieldset><legend>Factura</legend><div class="filas">
+            <div class="campo"><label for="co-nit">NIT</label><input class="control" id="co-nit" value="CF" autocomplete="off" aria-describedby="co-nit-ayuda" /><p class="ayuda" id="co-nit-ayuda">CF si no necesita NIT.</p><p class="error" id="co-nit-error" role="alert" hidden></p></div>
+            <div class="campo"><label for="co-fnombre">Nombre en la factura</label><input class="control" id="co-fnombre" placeholder="Consumidor final" /></div></div>
+            <div class="campo"><label for="co-fdir">Dirección en la factura</label><input class="control" id="co-fdir" placeholder="Ciudad" /></div></fieldset>
+          <div class="campo"><label for="co-nota">Nota para la cocina</label><textarea class="control" id="co-nota" placeholder="Sin cebolla, salsa aparte"></textarea></div>
+          <p class="error" id="co-error" role="alert" hidden></p>
+        </div>
+        <div class="dlg__pie"><strong>${quetzales(total())}</strong><button type="submit" class="btn btn--primario">Enviar a la cocina</button></div></form>`;
+      document.body.append(d); d.showModal();
+      d.addEventListener('close', () => d.remove());
+      $('[data-cerrar]', d).addEventListener('click', () => d.close());
+      const nit = $<HTMLInputElement>('#co-nit', d); const errNit = $('#co-nit-error', d);
+      const revisarNit = (mostrar: boolean) => { const ok = nitValido(nit.value || 'CF'); errNit.hidden = ok || !mostrar; if (!ok && mostrar) { errNit.textContent = 'Ese NIT no es válido. Revise el último dígito o escriba CF.'; nit.setAttribute('aria-invalid', 'true'); } if (ok) nit.removeAttribute('aria-invalid'); return ok; };
+      nit.addEventListener('input', () => revisarNit(false)); nit.addEventListener('blur', () => revisarNit(true));
+      $$('input[required]', d).forEach((i) => i.addEventListener('input', () => i.removeAttribute('aria-invalid')));
+      $<HTMLFormElement>('form', d).addEventListener('submit', (e) => {
         e.preventDefault();
-        const cliente = (form.cliente as HTMLInputElement).value.trim();
-        const err = $('error-pedido');
-        if (!cliente) { err.textContent = 'Escriba un nombre para llamarle cuando esté listo.'; err.hidden = false; (form.cliente as HTMLInputElement).setAttribute('aria-invalid', 'true'); (form.cliente as HTMLInputElement).focus(); return; }
-        const nit = (form.nit as HTMLInputElement).value.trim() || 'CF';
-        if (!nitValido(nit)) { err.textContent = 'Ese NIT no es válido. Revise el dígito verificador o escriba CF.'; err.hidden = false; (form.nit as HTMLInputElement).setAttribute('aria-invalid', 'true'); (form.nit as HTMLInputElement).focus(); return; }
-        const fnombre = (form.fnombre as HTMLInputElement).value.trim() || (formatoNit(nit) === 'CF' ? 'Consumidor final' : cliente);
-        const p = crearPedido({ cliente, entrega: (form.entrega as HTMLSelectElement).value, nota: (form.nota as HTMLTextAreaElement).value.trim(), lineas: carrito,
-          factura: { nit: formatoNit(nit), nombre: fnombre, direccion: (form.fdireccion as HTMLInputElement).value.trim() || 'Ciudad' } });
-        localStorage.setItem(CLAVE_MIO, p.id);
-        carrito = []; guardarCarrito(); pintarComanda();
+        const v = (s: string) => $<HTMLInputElement>(s, d)?.value.trim() ?? '';
+        const faltan = $$<HTMLInputElement>('input[required]', d).filter((i) => !i.value.trim());
+        faltan.forEach((i) => i.setAttribute('aria-invalid', 'true'));
+        const tel = v('#co-tel').replace(/\D/g, '');
+        if (!faltan.length && tel.length !== 8) { faltan.push($('#co-tel', d) as HTMLInputElement); $('#co-tel', d).setAttribute('aria-invalid', 'true'); }
+        const err = $('#co-error', d);
+        if (faltan.length) { err.textContent = tel.length && tel.length !== 8 && faltan.length === 1 ? 'El teléfono debe tener 8 dígitos.' : 'Complete los campos marcados.'; err.hidden = false; faltan[0].focus(); return; }
+        if (!revisarNit(true)) { nit.focus(); return; }
+        const esCF = formatoNit(nit.value) === 'CF';
+        const r = pedidoWeb({
+          tipo, cliente: v('#co-nombre'), telefono: `${tel.slice(0, 4)}-${tel.slice(4)}`, lineas: lineas(), nota: v('#co-nota'),
+          factura: { nit: formatoNit(nit.value || 'CF'), nombre: v('#co-fnombre') || (esCF ? 'Consumidor final' : v('#co-nombre')), direccion: v('#co-fdir') || 'Ciudad' },
+          domicilio: tipo === 'Domicilio' ? { direccion: v('#co-dir'), referencia: v('#co-ref'), zona: $<HTMLSelectElement>('#co-zona', d).value, repartidor: '', estado: 'Preparando', salida: null, entrega: null } : undefined,
+        });
+        localStorage.setItem('rg_mipedido', JSON.stringify(r.cuenta.id));
+        carrito = {}; guardarCarrito(); d.close(); pintarComanda(); pintarCarta(); pintarSeguimiento();
+        aviso(`Pedido ${r.cuenta.numero} enviado. La cocina ya lo tiene.`);
+        $('#seguir').scrollIntoView({ behavior: 'smooth' });
+      });
+      $<HTMLInputElement>('#co-nombre', d).focus();
+    }
+
+    // ---------- Seguimiento ----------
+    function pasos(c: Cuenta) {
+      const ks = comandasDe(c.id).filter((k) => k.estado !== 'Cancelado');
+      const lista = c.tipo === 'Domicilio' ? ['Recibido', 'En cocina', 'En camino', 'Entregado'] : c.tipo === 'Llevar' ? ['Recibido', 'En cocina', 'Listo para recoger', 'Entregado'] : ['Recibido', 'En cocina', 'Listo', 'Servido'];
+      let i = 0;
+      if (ks.some((k) => k.estado !== 'Recibido')) i = 1;
+      if (ks.length && ks.every((k) => k.estado === 'Listo' || k.estado === 'Entregado')) i = 2;
+      if (c.tipo === 'Domicilio') i = c.domicilio?.estado === 'Entregado' || c.estado === 'Pagada' ? 3 : c.domicilio?.estado === 'En camino' ? 2 : Math.min(i, 1);
+      else if (ks.length && ks.every((k) => k.estado === 'Entregado') || c.estado === 'Pagada') i = 3;
+      const textos: Record<string, string> = { Recibido: 'La cocina tiene su pedido.', 'En cocina': 'Se está preparando.', 'En camino': c.domicilio?.repartidor ? `${c.domicilio.repartidor} va en camino.` : 'Sale en cuanto esté listo.', 'Listo para recoger': 'Pase a la 7a. avenida 3-20.', Listo: 'Va a su mesa.', Entregado: 'Buen provecho.', Servido: 'Buen provecho.' };
+      return `<ol class="pasos" style="--n:4">${lista.map((p, j) => `<li ${j < i ? 'data-hecho' : ''} ${j === i ? 'aria-current="step"' : ''}><b>${p}</b><span>${j <= i ? textos[p] : 'Pendiente'}</span></li>`).join('')}</ol>`;
+    }
+
+    function pintarSeguimiento() {
+      const id = leerLocal<string | null>('rg_mipedido', null); const c = id ? cuentas().find((x) => x.id === id) : undefined;
+      const caja = $('#seguimiento');
+      const buscador = `<form class="well" id="buscar-pedido" novalidate><div class="filas"><div class="campo"><label for="b-num">Número de pedido</label><input class="control" id="b-num" inputmode="numeric" placeholder="214" /></div>
+        <div class="campo"><label for="b-tel">Teléfono</label><input class="control" id="b-tel" type="tel" inputmode="tel" placeholder="5555-1234" /></div></div><p class="error" id="b-error" role="alert" hidden></p><button type="submit" class="btn">Buscar mi pedido</button></form>`;
+      if (!c) { caja.innerHTML = buscador; enlazarBuscador(); return; }
+      const ls = comandasDe(c.id).flatMap((k) => k.estado === 'Cancelado' ? [] : k.lineas);
+      caja.innerHTML = c.estado === 'Cancelada' ? `<div class="well"><div class="pedido-info"><strong>Pedido ${c.numero}</strong></div><p>Este pedido se canceló. Llámenos al ${RESTAURANTE.telefono} si tiene dudas.</p><button type="button" class="btn" id="otro">Buscar otro pedido</button></div>`
+        : `<div class="pedido-info"><strong>Pedido ${c.numero}</strong><span>${c.tipo === 'Domicilio' ? `A domicilio, ${escapar(c.domicilio?.direccion ?? '')}` : c.tipo === 'Llevar' ? 'Para llevar' : 'En mesa'}, pedido a las ${hora(c.abierta)}</span></div>${pasos(c)}
+          <p style="margin-top:var(--space-lg)">${ls.map((l) => `${l.cantidad} × ${escapar(l.nombre)}`).join(', ')}. Total ${quetzales(subtotalCuenta(c.id) + envioDe(c))}${c.estado === 'Pagada' ? ', pagado' : ', se paga al recibir'}.</p>
+          <p style="margin-top:var(--space-md)"><button type="button" class="btn btn--sm" id="otro">Buscar otro pedido</button></p>`;
+      $('#otro', caja).addEventListener('click', () => { localStorage.removeItem('rg_mipedido'); pintarSeguimiento(); $<HTMLInputElement>('#b-num').focus(); });
+    }
+
+    function enlazarBuscador() {
+      $<HTMLFormElement>('#buscar-pedido').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const n = Number($<HTMLInputElement>('#b-num').value); const t = $<HTMLInputElement>('#b-tel').value.replace(/\D/g, '');
+        const c = cuentas().find((x) => x.numero === n && x.telefono.replace(/\D/g, '') === t && x.tipo !== 'Mesa');
+        if (!c) { const err = $('#b-error'); err.textContent = 'No encontramos un pedido con ese número y teléfono.'; err.hidden = false; return; }
+        localStorage.setItem('rg_mipedido', JSON.stringify(c.id)); pintarSeguimiento();
       });
     }
 
-    document.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-agregar]');
-      if (!b) return;
-      const p = platillos().find((x) => x.id === b.dataset.agregar);
-      if (!p || !p.disponible) return;
-      const l = carrito.find((x) => x.platilloId === p.id);
-      if (l) l.cantidad++; else carrito.push({ platilloId: p.id, nombre: p.nombre, precio: p.precio, cantidad: 1 });
-      guardarCarrito(); pintarComanda();
-      const antes = (b.dataset.texto ??= b.textContent ?? 'Agregar'); b.textContent = 'Agregado'; setTimeout(() => { b.textContent = antes; }, 900);
-    });
+    // ---------- Reservas ----------
+    let personas = 2;
+    function pintarMisReservas() {
+      const mias = leerLocal<string[]>('rg_misreservas', []); const rs = reservas().filter((r) => mias.includes(r.id) && r.fecha >= hoy());
+      const ul = $('#mis-reservas'); ul.hidden = !rs.length;
+      const texto: Record<string, string> = { Pendiente: 'Por confirmar', Confirmada: 'Confirmada', Sentada: 'Ya en su mesa', Cancelada: 'Cancelada', 'No llegó': 'Vencida' };
+      ul.innerHTML = rs.map((r) => `<li><span>${new Date(`${r.fecha}T12:00:00`).toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' })}, ${r.hora}, ${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}</span><span class="estado">${texto[r.estado]}</span></li>`).join('');
+    }
+    function enlazarReserva() {
+      const f = $<HTMLFormElement>('#form-reserva'); const fecha = $<HTMLInputElement>('#r-fecha');
+      fecha.min = hoy(); fecha.value = hoy();
+      $$('[data-personas]', f).forEach((b) => b.addEventListener('click', () => { personas = Number(b.dataset.personas); $$('[data-personas]', f).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
+      $$('input[required]', f).forEach((i) => i.addEventListener('input', () => i.removeAttribute('aria-invalid')));
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const faltan = $$<HTMLInputElement>('input[required]', f).filter((i) => !i.value.trim());
+        const tel = $<HTMLInputElement>('#r-tel').value.replace(/\D/g, '');
+        if (!faltan.length && tel.length !== 8) faltan.push($<HTMLInputElement>('#r-tel'));
+        faltan.forEach((i) => i.setAttribute('aria-invalid', 'true'));
+        if (faltan.length) { const err = $('#r-error'); err.textContent = faltan.length === 1 && faltan[0].id === 'r-tel' && tel ? 'El teléfono debe tener 8 dígitos.' : 'Complete fecha, nombre y teléfono.'; err.hidden = false; faltan[0].focus(); return; }
+        $('#r-error').hidden = true;
+        const r = crearReserva({ nombre: $<HTMLInputElement>('#r-nombre').value.trim(), telefono: `${tel.slice(0, 4)}-${tel.slice(4)}`, personas, fecha: fecha.value, hora: $<HTMLSelectElement>('#r-hora').value, nota: $<HTMLInputElement>('#r-nota').value.trim(), origen: 'Web' });
+        localStorage.setItem('rg_misreservas', JSON.stringify([...leerLocal<string[]>('rg_misreservas', []), r.id]));
+        f.reset(); fecha.value = hoy(); pintarMisReservas();
+        aviso(`Reserva pedida para el ${new Date(`${r.fecha}T12:00:00`).toLocaleDateString('es-GT', { day: 'numeric', month: 'long' })} a las ${r.hora}. Le llamamos para confirmar.`);
+      });
+    }
 
-    // Comanda como panel en pantallas pequeñas
-    const comanda = $('comanda'); const abrir = $('abrir-comanda');
-    const alternar = (si: boolean) => { comanda.classList.toggle('abierta', si); abrir.setAttribute('aria-expanded', String(si)); if (si) comanda.querySelector<HTMLElement>('h2')?.focus(); };
-    comanda.querySelector('h2')!.setAttribute('tabindex', '-1');
-    abrir.addEventListener('click', () => alternar(true));
-    $('cerrar-comanda').addEventListener('click', () => { alternar(false); abrir.focus(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && comanda.classList.contains('abierta')) { alternar(false); abrir.focus(); } });
-
-    pintarHoy(); pintarCarta(); pintarComanda();
-    alCambiar(() => { pintarCarta(); pintarComanda(); });
+    // ---------- Arranque ----------
+    $$('[data-cat]').forEach((b) => b.addEventListener('click', () => { categoria = b.dataset.cat as Categoria; $<HTMLInputElement>('#buscar').value = ''; $$('[data-cat]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); pintarCarta(); }));
+    $('#buscar').addEventListener('input', () => { pintarCarta(); });
+    $('#buscar').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') $('#carta').scrollIntoView({ behavior: 'smooth' }); });
+    $$('[data-tipo]').forEach((b) => b.addEventListener('click', () => { tipo = b.dataset.tipo as TipoCuenta; guardarCarrito(); pintarComanda(); }));
+    $('#agregar-hoy').addEventListener('click', () => agregar('p5'));
+    $('#nav-comanda').addEventListener('click', abrirCajon);
+    $('#abrir-comanda').addEventListener('click', abrirCajon);
+    $('#cerrar-comanda').addEventListener('click', cerrarCajon);
+    $('#velo').addEventListener('click', cerrarCajon);
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#comanda').classList.contains('abierta')) cerrarCajon(); });
+    $('#continuar').addEventListener('click', checkout);
+    pintarHorario(); pintarCarta(); pintarComanda(); pintarSeguimiento(); pintarMisReservas(); enlazarReserva();
+    alCambiar(() => { if (document.activeElement?.closest('#buscar-pedido')) return; pintarCarta(); pintarComanda(); pintarSeguimiento(); pintarMisReservas(); });
   </script>
   <script is:inline>window.hallmarkSlots = (m) => { for (const [k, v] of Object.entries(m)) { const s = document.querySelector(`[data-slot="${k}"]`); if (!s) continue; const im = new Image(); im.src = typeof v === 'string' ? v : v.src; im.alt = (typeof v === 'object' && v.alt) || s.dataset.alt || ''; s.querySelectorAll(':scope > img').forEach((o) => o.remove()); s.prepend(im); } };
 document.querySelectorAll('[data-slot] img').forEach((i) => { if (i.complete && !i.naturalWidth) i.remove(); else i.addEventListener('error', () => i.remove(), { once: true }); });</script>

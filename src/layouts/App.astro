@@ -1,0 +1,40 @@
+---
+// Plantilla de las pantallas del personal: barra lateral por rol y área de trabajo
+import Base from './Base.astro';
+import '../styles/panel.css';
+import { ruta } from '../lib/datos';
+import { PAGINAS, type Pagina } from '../lib/acceso';
+interface Props { pagina: Pagina | 'inicio'; }
+const { pagina } = Astro.props;
+const actual = PAGINAS.find((p) => p.id === pagina) ?? { nombre: 'Entrada' };
+---
+<Base titulo={`${actual.nombre} | Personal de Mesa Pacaya`} descripcion="Pantalla del personal de Mesa Pacaya.">
+  <div class="app" data-pagina={pagina}>
+    <aside class="lado" aria-label="Menú del personal">
+      <div class="lado__cab">
+        <a class="marca" href={ruta('/')}>Mesa Pacaya</a>
+        <button type="button" class="lado__abrir" id="abrir-menu" aria-expanded="false" aria-controls="menu-personal">Menú</button>
+      </div>
+      <nav id="menu-personal" class="lado__nav">
+        <ul>
+          {PAGINAS.map((p) => (
+            <li data-roles={p.roles.join(' ')} hidden>
+              <a href={ruta(`/personal/${p.id}`)} aria-current={p.id === pagina ? 'page' : undefined}>
+                <span>{p.nombre}</span><b class="cuenta" data-cuenta={p.id} hidden></b>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div class="lado__usuario" id="usuario" hidden>
+          <p><strong id="usuario-nombre"></strong><span id="usuario-rol"></span></p>
+          <button type="button" class="btn btn--sm btn--claro" id="salir">Salir</button>
+        </div>
+      </nav>
+    </aside>
+    <main class="principal" id="vista">
+      <noscript><p>Esta pantalla necesita JavaScript.</p></noscript>
+    </main>
+  </div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <slot />
+</Base>

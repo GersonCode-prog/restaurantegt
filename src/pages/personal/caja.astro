@@ -1,0 +1,165 @@
+---
+import App from '../../layouts/App.astro';
+---
+<App pagina="caja">
+  <script>
+    import {
+      cuentas, mesas, facturas, turnos, turnoAbierto, abrirTurno, cerrarTurno, ventasTurno, efectivoTurno, cobrarCuenta, anularFactura, lineasCuenta, subtotalCuenta,
+      envioDe, alCambiar, quetzales, escapar, minutosDesde, hora, nitValido, formatoNit, type Cuenta, type MetodoPago, type Usuario, type Turno,
+    } from '../../lib/datos';
+    import { montarApp, ventana, aviso, confirmar, chip, vacio, verFactura, vigilarNit, $, $$ } from '../../lib/panel';
+
+    let vista: HTMLElement; let usuario: Usuario; let pestana: 'cobrar' | 'cobradas' | 'facturas' | 'turnos' = 'cobrar'; let busqueda = '';
+    const origen = (c: Cuenta) => c.tipo === 'Mesa' ? `Mesa ${mesas().find((m) => m.id === c.mesaId)?.numero ?? ''}` : c.tipo === 'Llevar' ? 'Para llevar' : 'Domicilio';
+    const quien = (c: Cuenta) => c.tipo === 'Mesa' ? `${c.personas} personas${c.mesero ? `, ${escapar(c.mesero)}` : ''}` : escapar(c.cliente);
+    const esperado = (t: Turno) => t.fondo + efectivoTurno(t);
+
+    function pintar() {
+      if (document.querySelector('dialog')) return;
+      const t = turnoAbierto();
+      if (!t) { pintarCerrada(); return; }
+      const vs = ventasTurno(t);
+      const por = (m: MetodoPago) => vs.filter((c) => c.pago!.metodo === m).reduce((s, c) => s + c.pago!.total, 0);
+      const pendientes = cuentas().filter((c) => c.estado === 'Por cobrar').length;
+      vista.innerHTML = `<header class="cabecera"><div><h1>Caja.</h1><p>Turno de ${escapar(t.usuario)}, abierto a las ${hora(t.abre)} con fondo de ${quetzales(t.fondo)}.</p></div>
+        <div class="acciones"><button type="button" class="btn" id="cerrar-caja">Cerrar caja</button></div></header>
+        <dl class="cifras"><div><dt>Efectivo en caja</dt><dd>${quetzales(esperado(t))}<small>fondo más ventas en efectivo</small></dd></div>
+          <div><dt>Vendido en el turno</dt><dd>${quetzales(vs.reduce((s, c) => s + c.pago!.total, 0))}<small>${vs.length} cuentas</small></dd></div>
+          <div><dt>Tarjeta</dt><dd>${quetzales(por('Tarjeta'))}</dd></div><div><dt>Transferencia</dt><dd>${quetzales(por('Transferencia'))}</dd></div>
+          <div><dt>Propinas</dt><dd>${quetzales(vs.reduce((s, c) => s + c.pago!.propina, 0))}</dd></div></dl>
+        <div class="seg" role="group" aria-label="Ver">${([['cobrar', `Por cobrar (${pendientes})`], ['cobradas', 'Cobradas'], ['facturas', 'Facturas'], ['turnos', 'Turnos']] as const).map(([id, n]) => `<button type="button" data-p="${id}" aria-pressed="${id === pestana}">${n}</button>`).join('')}</div>
+        <div id="contenido" style="margin-top:var(--space-lg)"></div>`;
+      $$('[data-p]', vista).forEach((b) => b.addEventListener('click', () => { pestana = b.dataset.p as typeof pestana; pintar(); }));
+      $('#cerrar-caja', vista).addEventListener('click', () => cierre(t));
+      const cont = $('#contenido', vista);
+      if (pestana === 'cobrar') pintarPorCobrar(cont);
+      else if (pestana === 'cobradas') pintarCobradas(cont, t);
+      else if (pestana === 'facturas') pintarFacturas(cont);
+      else pintarTurnos(cont);
+    }
+
+    function pintarCerrada() {
+      vista.innerHTML = `<header class="cabecera"><div><h1>Caja cerrada.</h1><p>Abra la caja con el fondo de cambio para empezar a cobrar.</p></div></header>
+        <form class="well pila" id="abrir" style="max-width:460px"><div class="campo"><label for="fondo">Fondo inicial en efectivo</label><input class="control" id="fondo" type="number" min="0" step="0.01" value="500" inputmode="decimal" /></div>
+        <button type="submit" class="btn btn--primario">Abrir caja</button></form><section class="seccion"><h2>Turnos anteriores</h2><div id="contenido"></div></section>`;
+      $('#abrir', vista).addEventListener('submit', (e) => { e.preventDefault(); abrirTurno(Math.max(0, Number($<HTMLInputElement>('#fondo', vista).value) || 0), usuario.nombre); aviso('Caja abierta.'); });
+      pintarTurnos($('#contenido', vista));
+    }
+
+    function pintarPorCobrar(cont: HTMLElement) {
+      const cs = cuentas().filter((c) => c.estado === 'Por cobrar' || c.estado === 'Abierta').sort((a, b) => (a.estado === 'Por cobrar' ? 0 : 1) - (b.estado === 'Por cobrar' ? 0 : 1) || a.abierta.localeCompare(b.abierta));
+      cont.innerHTML = cs.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Cuenta</th><th>Origen</th><th>Cliente</th><th>Abierta</th><th>Estado</th><th class="num">Total</th><th><span class="visually-hidden">Acciones</span></th></tr></thead><tbody>
+        ${cs.map((c) => `<tr class="${c.estado === 'Por cobrar' ? 'marcada' : ''}"><td class="fuerte">${c.numero}</td><td>${origen(c)}</td><td>${quien(c)}</td><td class="num">${minutosDesde(c.abierta)} min</td><td>${chip(c.estado)}</td>
+          <td class="num">${quetzales(subtotalCuenta(c.id) + envioDe(c))}</td><td><div class="acciones"><button type="button" class="btn btn--sm ${c.estado === 'Por cobrar' ? 'btn--primario' : ''}" data-cobrar="${c.id}">Cobrar</button></div></td></tr>`).join('')}
+        </tbody></table></div><p class="ayuda" style="margin-top:var(--space-sm)">Arriba, marcadas, las cuentas que ya pidieron cobrar. También puede cobrar una cuenta abierta.</p>` : vacio('Nada por cobrar.', 'Cuando un mesero pida la cuenta, aparece aquí.');
+      $$('[data-cobrar]', cont).forEach((b) => b.addEventListener('click', () => cobro(b.dataset.cobrar!)));
+    }
+
+    function cobro(id: string) {
+      const c = cuentas().find((x) => x.id === id)!; const lineas = lineasCuenta(id);
+      if (!lineas.length) { aviso('La cuenta no tiene nada pedido.', 'alerta'); return; }
+      const sub = subtotalCuenta(id); const envio = envioDe(c);
+      const st = { metodo: 'Efectivo' as MetodoPago, desc: 0, prop: 0, partes: 1 };
+      const d = ventana(`Cobrar cuenta ${c.numero}`, `<p>${origen(c)}, ${quien(c)}.</p>
+        <ul class="lineas">${lineas.map((l) => `<li><span>${l.cantidad} × ${escapar(l.nombre)}</span><span></span><span class="num">${quetzales(l.precio * l.cantidad)}</span></li>`).join('')}</ul>
+        <div class="filas"><div class="campo"><span id="l-desc">Descuento</span><div class="seg" role="group" aria-labelledby="l-desc">${[0, 5, 10, 15].map((n) => `<button type="button" data-desc="${n}" aria-pressed="${n === 0}">${n}%</button>`).join('')}</div></div>
+          <div class="campo"><span id="l-prop">Propina</span><div class="seg" role="group" aria-labelledby="l-prop">${[0, 10].map((n) => `<button type="button" data-prop="${n}" aria-pressed="${n === 0}">${n}%</button>`).join('')}<button type="button" data-prop="otra" aria-pressed="false">Otra</button></div>
+          <input class="control" id="prop-otra" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Propina en quetzales" hidden /></div></div>
+        <div class="campo"><span id="l-partes">Dividir la cuenta</span><div class="seg" role="group" aria-labelledby="l-partes">${[1, 2, 3, 4, 5, 6].map((n) => `<button type="button" data-partes="${n}" aria-pressed="${n === 1}">${n === 1 ? 'Un pago' : n}</button>`).join('')}</div></div>
+        <div class="campo"><span id="l-met">Forma de pago</span><div class="seg" role="group" aria-labelledby="l-met">${(['Efectivo', 'Tarjeta', 'Transferencia'] as MetodoPago[]).map((m) => `<button type="button" data-met="${m}" aria-pressed="${m === 'Efectivo'}">${m}</button>`).join('')}</div></div>
+        <div class="campo" id="caja-recibido"><label for="recibido">Efectivo recibido</label><input class="control" id="recibido" type="number" min="0" step="0.01" inputmode="decimal" /><p class="ayuda" id="vuelto"></p></div>
+        <fieldset class="well well--b pila"><legend class="visually-hidden">Datos de la factura</legend><h3>Factura</h3>
+          <div class="filas"><div class="campo"><label for="f-nit">NIT</label><input class="control" id="f-nit" value="${escapar(c.factura.nit)}" autocomplete="off" /><p class="error" id="f-nit-error" role="alert" hidden></p></div>
+          <div class="campo"><label for="f-nombre">Nombre</label><input class="control" id="f-nombre" value="${escapar(c.factura.nombre)}" /></div></div>
+          <div class="campo"><label for="f-dir">Dirección</label><input class="control" id="f-dir" value="${escapar(c.factura.direccion)}" /></div></fieldset>
+        <div class="resumen" id="resumen"></div>`,
+        '<button type="button" class="btn" data-cerrar>Volver</button><button type="button" class="btn btn--primario" id="cobrar-ya">Cobrar</button>', 'ancho');
+      const calc = () => {
+        const desc = Math.round(sub * st.desc) / 100; const prop = st.prop;
+        const total = sub - desc + prop + envio;
+        return { desc, prop, total };
+      };
+      const actualizar = () => {
+        const { desc, prop, total } = calc();
+        $('#resumen', d).innerHTML = `<div><span>Subtotal</span><span>${quetzales(sub)}</span></div>${desc ? `<div><span>Descuento ${st.desc}%</span><span>−${quetzales(desc)}</span></div>` : ''}${envio ? `<div><span>Envío</span><span>${quetzales(envio)}</span></div>` : ''}${prop ? `<div><span>Propina</span><span>${quetzales(prop)}</span></div>` : ''}
+          <div class="total"><span>Total</span><span>${quetzales(total)}</span></div>${st.partes > 1 ? `<div><span>Cada uno de ${st.partes} paga</span><strong>${quetzales(Math.ceil((total / st.partes) * 100) / 100)}</strong></div>` : ''}`;
+        $('#cobrar-ya', d).textContent = `Cobrar ${quetzales(total)}`;
+        $('#caja-recibido', d).hidden = st.metodo !== 'Efectivo';
+        const rec = Number($<HTMLInputElement>('#recibido', d).value);
+        $('#vuelto', d).textContent = st.metodo === 'Efectivo' && rec ? (rec >= total ? `Vuelto: ${quetzales(rec - total)}` : `Faltan ${quetzales(total - rec)}`) : 'Déjelo vacío si recibe el monto exacto.';
+      };
+      const grupo = (attr: string, fn: (v: string) => void) => $$(`[data-${attr}]`, d).forEach((b) => b.addEventListener('click', () => { $$(`[data-${attr}]`, d).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); fn(b.dataset[attr]!); actualizar(); }));
+      grupo('desc', (v) => { st.desc = Number(v); });
+      grupo('prop', (v) => { const otra = $<HTMLInputElement>('#prop-otra', d); otra.hidden = v !== 'otra'; st.prop = v === 'otra' ? Number(otra.value) || 0 : Math.round(sub * Number(v)) / 100; if (v === 'otra') otra.focus(); });
+      grupo('partes', (v) => { st.partes = Number(v); });
+      grupo('met', (v) => { st.metodo = v as MetodoPago; });
+      $('#prop-otra', d).addEventListener('input', (e) => { st.prop = Math.max(0, Number((e.target as HTMLInputElement).value) || 0); actualizar(); });
+      $('#recibido', d).addEventListener('input', actualizar);
+      const nit = $<HTMLInputElement>('#f-nit', d); const revisar = vigilarNit(nit, $('#f-nit-error', d));
+      nit.addEventListener('change', () => { if (formatoNit(nit.value) === 'CF') { const n = $<HTMLInputElement>('#f-nombre', d); if (!n.value.trim()) n.value = 'Consumidor final'; } });
+      $('#cobrar-ya', d).addEventListener('click', () => {
+        if (!revisar() || !nitValido(nit.value || 'CF')) { nit.focus(); return; }
+        const { desc, prop, total } = calc(); const rec = Number($<HTMLInputElement>('#recibido', d).value) || 0;
+        if (st.metodo === 'Efectivo' && rec && rec < total) { aviso('El efectivo recibido no cubre el total.', 'alerta'); $<HTMLInputElement>('#recibido', d).focus(); return; }
+        try {
+          const r = cobrarCuenta(id, { metodo: st.metodo, descuento: desc, propina: prop, recibido: rec, partes: st.partes, cajero: usuario.nombre, factura: { nit: nit.value || 'CF', nombre: $<HTMLInputElement>('#f-nombre', d).value, direccion: $<HTMLInputElement>('#f-dir', d).value } });
+          d.close(); aviso(`Cuenta ${c.numero} cobrada.${st.metodo === 'Efectivo' && rec > total ? ` Vuelto ${quetzales(rec - total)}.` : ''}`);
+          pintar();
+          const f = facturas().find((x) => x.id === r.facturaId); if (f) verFactura(f);
+        } catch (err) { aviso((err as Error).message, 'alerta'); }
+      });
+      actualizar();
+    }
+
+    function pintarCobradas(cont: HTMLElement, t: Turno) {
+      const vs = ventasTurno(t).sort((a, b) => b.pago!.fecha.localeCompare(a.pago!.fecha));
+      const fs = facturas();
+      cont.innerHTML = vs.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Cuenta</th><th>Origen</th><th>Hora</th><th>Pago</th><th class="num">Propina</th><th class="num">Total</th><th>Factura</th></tr></thead><tbody>
+        ${vs.map((c) => { const f = fs.find((x) => x.id === c.facturaId); return `<tr><td class="fuerte">${c.numero}</td><td>${origen(c)}</td><td class="num">${hora(c.pago!.fecha)}</td><td>${c.pago!.metodo}${c.pago!.partes > 1 ? `, en ${c.pago!.partes}` : ''}</td><td class="num">${quetzales(c.pago!.propina)}</td><td class="num">${quetzales(c.pago!.total)}</td>
+          <td>${f ? `<button type="button" class="btn btn--sm" data-ver="${f.id}">${f.serie}-${f.numero}</button>` : '<span class="muted">Sin factura</span>'}</td></tr>`; }).join('')}</tbody></table></div>` : vacio('Sin cobros todavía.', 'Los cobros de este turno aparecen aquí.');
+      $$('[data-ver]', cont).forEach((b) => b.addEventListener('click', () => verFactura(facturas().find((f) => f.id === b.dataset.ver)!)));
+    }
+
+    function pintarFacturas(cont: HTMLElement) {
+      const q = busqueda.trim().toLowerCase();
+      const fs = facturas().filter((f) => !q || `${f.serie}-${f.numero} ${f.nit} ${f.nombre}`.toLowerCase().includes(q)).sort((a, b) => b.numero - a.numero);
+      cont.innerHTML = `<div class="campo" style="max-width:420px;margin-bottom:var(--space-md)"><label for="buscar-f">Buscar por número, NIT o nombre</label><input class="control" id="buscar-f" type="search" value="${escapar(busqueda)}" /></div>
+        ${fs.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Factura</th><th>Fecha</th><th>NIT</th><th>Nombre</th><th>Estado</th><th class="num">Total</th><th><span class="visually-hidden">Acciones</span></th></tr></thead><tbody>
+        ${fs.map((f) => `<tr><td class="fuerte">${f.serie}-${f.numero}</td><td class="num">${new Date(f.fecha).toLocaleDateString('es-GT')} ${hora(f.fecha)}</td><td class="num">${escapar(f.nit)}</td><td>${escapar(f.nombre)}</td><td>${chip(f.anulada ? 'Anulada' : 'Bien')}</td><td class="num">${quetzales(f.total)}</td>
+          <td><div class="acciones"><button type="button" class="btn btn--sm" data-ver="${f.id}">Ver</button>${usuario.rol === 'encargado' && !f.anulada ? `<button type="button" class="btn btn--sm btn--peligro" data-anular="${f.id}">Anular</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : vacio('Sin resultados.', 'Pruebe con otro número, NIT o nombre.')}
+        <p class="ayuda" style="margin-top:var(--space-sm)">Facturas de demostración, no son FEL ni tienen validez ante la SAT. Solo el encargado puede anular.</p>`;
+      const b = $<HTMLInputElement>('#buscar-f', cont);
+      b.addEventListener('input', () => { busqueda = b.value; pintarFacturas(cont); const n = $<HTMLInputElement>('#buscar-f', cont); n.focus(); n.setSelectionRange(n.value.length, n.value.length); });
+      $$('[data-ver]', cont).forEach((x) => x.addEventListener('click', () => verFactura(facturas().find((f) => f.id === x.dataset.ver)!)));
+      $$('[data-anular]', cont).forEach((x) => x.addEventListener('click', async () => {
+        const f = facturas().find((y) => y.id === x.dataset.anular)!;
+        if (await confirmar(`Anular la factura ${f.serie}-${f.numero}`, `La factura de ${escapar(f.nombre)} por ${quetzales(f.total)} queda anulada. El cobro no se revierte.`, 'Anular factura')) { anularFactura(f.id); aviso(`Factura ${f.serie}-${f.numero} anulada.`); }
+        pintar();
+      }));
+    }
+
+    function pintarTurnos(cont: HTMLElement) {
+      const ts = turnos().filter((t) => t.cierra);
+      cont.innerHTML = ts.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Cajero</th><th>Abrió</th><th>Cerró</th><th class="num">Fondo</th><th class="num">Esperado</th><th class="num">Contado</th><th class="num">Diferencia</th></tr></thead><tbody>
+        ${ts.map((t) => { const e = esperado(t); const dif = (t.contado ?? 0) - e; return `<tr><td>${escapar(t.usuario)}</td><td class="num">${new Date(t.abre).toLocaleDateString('es-GT')} ${hora(t.abre)}</td><td class="num">${hora(t.cierra!)}</td><td class="num">${quetzales(t.fondo)}</td><td class="num">${quetzales(e)}</td><td class="num">${quetzales(t.contado ?? 0)}</td>
+          <td class="num">${Math.abs(dif) < 0.005 ? 'Cuadra' : `${dif > 0 ? 'Sobran' : 'Faltan'} ${quetzales(Math.abs(dif))}`}</td></tr>`; }).join('')}</tbody></table></div>` : vacio('Sin turnos cerrados.', 'Al cerrar la caja, el cuadre queda aquí.');
+    }
+
+    function cierre(t: Turno) {
+      const pend = cuentas().filter((c) => c.estado === 'Por cobrar').length; const e = esperado(t);
+      const d = ventana('Cerrar caja', `${pend ? `<p class="well well--b">Hay ${pend} ${pend === 1 ? 'cuenta' : 'cuentas'} por cobrar. Puede cerrar igual; quedan para el siguiente turno.</p>` : ''}
+        <div class="resumen"><div><span>Fondo inicial</span><span>${quetzales(t.fondo)}</span></div><div><span>Ventas en efectivo</span><span>${quetzales(efectivoTurno(t))}</span></div><div class="total"><span>Debe haber</span><span>${quetzales(e)}</span></div></div>
+        <div class="campo"><label for="contado">Efectivo contado</label><input class="control" id="contado" type="number" min="0" step="0.01" inputmode="decimal" /><p class="ayuda" id="dif">Cuente billetes y monedas y escriba el total.</p></div>
+        <div class="campo"><label for="nota-cierre">Nota</label><textarea class="control" id="nota-cierre"></textarea></div>`,
+        '<button type="button" class="btn" data-cerrar>Volver</button><button type="button" class="btn btn--primario" id="cerrar-ya">Cerrar caja</button>');
+      const c = $<HTMLInputElement>('#contado', d);
+      c.addEventListener('input', () => { const dif = Number(c.value) - e; $('#dif', d).textContent = c.value === '' ? 'Cuente billetes y monedas y escriba el total.' : Math.abs(dif) < 0.005 ? 'La caja cuadra.' : `${dif > 0 ? 'Sobran' : 'Faltan'} ${quetzales(Math.abs(dif))}.`; });
+      $('#cerrar-ya', d).addEventListener('click', () => {
+        if (c.value === '') { c.setAttribute('aria-invalid', 'true'); $('#dif', d).textContent = 'Escriba el efectivo contado.'; c.focus(); return; }
+        cerrarTurno(Number(c.value), $<HTMLTextAreaElement>('#nota-cierre', d).value.trim()); d.close(); pestana = 'turnos'; aviso('Caja cerrada. El cuadre quedó en Turnos.'); pintar();
+      });
+    }
+
+    montarApp('caja', (v, u) => { vista = v; usuario = u; pintar(); alCambiar(() => { if (!document.activeElement?.matches('#buscar-f')) pintar(); }); });
+  </script>
+</App>

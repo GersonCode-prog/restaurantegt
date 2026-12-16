@@ -1,0 +1,106 @@
+---
+import App from '../../layouts/App.astro';
+---
+<App pagina="carta">
+  <script>
+    import { platillos, guardarPlatillos, insumos, cambios, guardarCambios, costoPlatillo, alcanza, restablecer, alCambiar, quetzales, escapar, hora, cantidad, CATEGORIAS, type Platillo, type Categoria, type Ingrediente, type Usuario } from '../../lib/datos';
+    import { montarApp, ventana, aviso, confirmar, $, $$ } from '../../lib/panel';
+
+    let vista: HTMLElement; let usuario: Usuario;
+    let borrador: Platillo[] = [];
+    const original = () => platillos();
+    const pendientes = () => { const o = original(); return borrador.filter((p) => { const x = o.find((y) => y.id === p.id); return !x || x.precio !== p.precio || x.disponible !== p.disponible; }); };
+
+    function pintar() {
+      const inv = insumos(); const o = original();
+      vista.innerHTML = `<header class="cabecera"><div><h1>Carta y precios.</h1><p>Los cambios llegan a la página pública y a las pantallas del personal al guardar.</p></div>
+        <div class="acciones"><button type="button" class="btn" id="nuevo">Nuevo platillo</button><button type="button" class="btn btn--peligro" id="reiniciar">Reiniciar demostración</button></div></header>
+        ${CATEGORIAS.map((k) => `<section class="seccion" style="margin-top:0;margin-bottom:var(--space-xl)" aria-labelledby="k-${k.id}">
+          <div class="cabecera" style="border:0;margin-bottom:var(--space-sm);padding:0"><h2 id="k-${k.id}">${k.nombre}</h2>
+            <div class="acciones"><label class="visually-hidden" for="aj-${k.id}">Ajuste de ${k.nombre.toLowerCase()} en porcentaje</label><input class="control" style="width:96px" type="number" id="aj-${k.id}" value="5" step="1" /><button type="button" class="btn btn--sm" data-ajustar="${k.id}">Subir %</button><button type="button" class="btn btn--sm" data-ajustar="${k.id}" data-bajar>Bajar %</button></div></div>
+          <div class="tabla-caja"><table class="tabla"><thead><tr><th>Platillo</th><th class="num">Precio</th><th>En la carta</th><th class="num">Costo</th><th class="num">Margen</th><th>Insumos</th><th><span class="visually-hidden">Receta</span></th></tr></thead><tbody>
+          ${borrador.filter((p) => p.categoria === k.id).map((p) => { const x = o.find((y) => y.id === p.id); const cambio = x && x.precio !== p.precio; const costo = costoPlatillo(p, inv); return `<tr class="${cambio ? 'marcada' : ''}">
+            <td><strong>${escapar(p.nombre)}</strong><br /><span class="muted">${escapar(p.descripcion)}</span></td>
+            <td class="num"><label class="visually-hidden" for="pr-${p.id}">Precio de ${escapar(p.nombre)}</label><input class="control num" style="width:110px;text-align:right" type="number" min="1" step="0.5" id="pr-${p.id}" data-precio="${p.id}" value="${p.precio}" />${cambio ? `<br /><span class="muted">antes ${quetzales(x!.precio)}</span>` : ''}</td>
+            <td><label class="check"><input type="checkbox" data-disp="${p.id}" ${p.disponible ? 'checked' : ''} /> ${p.disponible ? 'Sí' : 'Oculto'}</label></td>
+            <td class="num">${quetzales(costo)}</td><td class="num">${p.precio ? Math.round((1 - costo / p.precio) * 100) : 0}%</td>
+            <td>${p.receta.length ? (alcanza(p, inv) ? '<span class="chip chip--bien">Alcanzan</span>' : '<span class="chip chip--bajo">Faltan</span>') : '<span class="muted">Sin receta</span>'}</td>
+            <td><div class="acciones"><button type="button" class="btn btn--sm" data-receta="${p.id}">Receta</button></div></td></tr>`; }).join('')}
+          </tbody></table></div></section>`).join('')}
+        <section class="seccion" aria-labelledby="t-hist"><h2 id="t-hist">Cambios de precio</h2><div class="tabla-caja"><table class="tabla"><thead><tr><th>Fecha</th><th>Platillo</th><th class="num">Antes</th><th class="num">Ahora</th><th>Quién</th></tr></thead><tbody>
+          ${cambios().slice(0, 30).map((c) => `<tr><td class="num">${new Date(c.fecha).toLocaleDateString('es-GT')} ${hora(c.fecha)}</td><td>${escapar(c.nombre)}</td><td class="num">${quetzales(c.antes)}</td><td class="num">${quetzales(c.despues)}</td><td>${escapar(c.usuario)}</td></tr>`).join('') || '<tr><td colspan="5">Sin cambios todavía.</td></tr>'}</tbody></table></div></section>
+        <div class="guardar" id="barra-guardar" hidden><p id="resumen-cambios"></p><div class="acciones"><button type="button" class="btn" id="descartar">Descartar</button><button type="button" class="btn btn--primario" id="guardar">Guardar cambios</button></div></div>`;
+      $$<HTMLInputElement>('[data-precio]', vista).forEach((i) => i.addEventListener('input', () => { const p = borrador.find((x) => x.id === i.dataset.precio)!; const v = Number(i.value); if (v > 0) p.precio = Math.round(v * 100) / 100; barra(); }));
+      $$<HTMLInputElement>('[data-precio]', vista).forEach((i) => i.addEventListener('change', () => pintarConFoco(i.id)));
+      $$<HTMLInputElement>('[data-disp]', vista).forEach((i) => i.addEventListener('change', () => { borrador.find((x) => x.id === i.dataset.disp)!.disponible = i.checked; pintarConFoco(''); }));
+      $$('[data-ajustar]', vista).forEach((b) => b.addEventListener('click', () => {
+        const k = b.dataset.ajustar as Categoria; const pct = Math.abs(Number($<HTMLInputElement>(`#aj-${k}`, vista).value) || 0) * (b.hasAttribute('data-bajar') ? -1 : 1);
+        borrador.filter((p) => p.categoria === k).forEach((p) => { p.precio = Math.max(1, Math.round(p.precio * (1 + pct / 100) * 2) / 2); });
+        pintarConFoco(''); aviso(`Precios de ${CATEGORIAS.find((c) => c.id === k)!.nombre.toLowerCase()} ${pct >= 0 ? 'subidos' : 'bajados'} ${Math.abs(pct)}%. Revise y guarde.`);
+      }));
+      $$('[data-receta]', vista).forEach((b) => b.addEventListener('click', () => receta(b.dataset.receta!)));
+      $('#nuevo', vista).addEventListener('click', nuevo);
+      $('#reiniciar', vista).addEventListener('click', async () => { if (await confirmar('Reiniciar la demostración', 'Vuelven la carta, los pedidos, las cuentas, el inventario y las reservas de ejemplo. Se pierde todo lo que haya cambiado.', 'Reiniciar todo')) { restablecer(); borrador = original(); pintar(); aviso('Demostración reiniciada.'); } });
+      $('#descartar', vista).addEventListener('click', () => { borrador = original(); pintar(); });
+      $('#guardar', vista).addEventListener('click', guardar);
+      barra();
+    }
+
+    function pintarConFoco(id: string) { const y = scrollY; pintar(); scrollTo(0, y); if (id) document.getElementById(id)?.focus(); }
+
+    function barra() {
+      const n = pendientes().length;
+      $('#barra-guardar', vista).hidden = !n;
+      $('#resumen-cambios', vista).textContent = `${n} ${n === 1 ? 'cambio' : 'cambios'} sin guardar.`;
+    }
+
+    function guardar() {
+      const o = original(); const hist = cambios();
+      pendientes().forEach((p) => { const x = o.find((y) => y.id === p.id); if (x && x.precio !== p.precio) hist.unshift({ id: `cp${Date.now()}${p.id}`, platilloId: p.id, nombre: p.nombre, antes: x.precio, despues: p.precio, fecha: new Date().toISOString(), usuario: usuario.nombre }); });
+      const n = pendientes().length;
+      guardarCambios(hist.slice(0, 200)); guardarPlatillos(borrador.map((p) => ({ ...p, receta: o.find((x) => x.id === p.id)?.receta ?? p.receta })));
+      borrador = original(); pintar(); aviso(`${n} ${n === 1 ? 'cambio guardado' : 'cambios guardados'}. La página ya muestra los precios nuevos.`);
+    }
+
+    function receta(id: string) {
+      const p = original().find((x) => x.id === id)!; const inv = insumos().slice().sort((a, b) => a.nombre.localeCompare(b.nombre));
+      let filas: Ingrediente[] = p.receta.map((r) => ({ ...r }));
+      const d = ventana(`Receta de ${escapar(p.nombre)}`, `<p class="ayuda">Cantidad por porción. La cocina descuenta esto del inventario al empezar cada comanda.</p><div id="filas" class="pila"></div>
+        <button type="button" class="btn btn--sm" id="agregar" style="justify-self:start">Agregar insumo</button><div class="resumen" id="costo"></div>`,
+        '<button type="button" class="btn" data-cerrar>Volver</button><button type="button" class="btn btn--primario" id="guardar-receta">Guardar receta</button>', 'ancho');
+      const dibujar = () => {
+        $('#filas', d).innerHTML = filas.map((r, i) => `<div class="filas" style="align-items:end"><div class="campo"><label for="ins-${i}">Insumo</label><select class="control" id="ins-${i}" data-ins="${i}">${inv.map((x) => `<option value="${x.id}" ${x.id === r.insumoId ? 'selected' : ''}>${escapar(x.nombre)} (${x.unidad})</option>`).join('')}</select></div>
+          <div class="campo"><label for="can-${i}">Cantidad</label><input class="control" type="number" min="0" step="0.01" id="can-${i}" data-can="${i}" value="${r.cantidad}" /></div><button type="button" class="btn btn--sm btn--peligro" data-quitar="${i}" style="justify-self:start">Quitar</button></div>`).join('') || '<p class="muted">Sin insumos. Sin receta, el platillo no descuenta inventario.</p>';
+        $$<HTMLSelectElement>('[data-ins]', d).forEach((s) => s.addEventListener('change', () => { filas[Number(s.dataset.ins)].insumoId = s.value; costo(); }));
+        $$<HTMLInputElement>('[data-can]', d).forEach((s) => s.addEventListener('input', () => { filas[Number(s.dataset.can)].cantidad = Math.max(0, Number(s.value) || 0); costo(); }));
+        $$('[data-quitar]', d).forEach((b) => b.addEventListener('click', () => { filas.splice(Number(b.dataset.quitar), 1); dibujar(); }));
+        costo();
+      };
+      const costo = () => { const c = costoPlatillo({ ...p, receta: filas }); $('#costo', d).innerHTML = `<div><span>Costo por porción</span><span>${quetzales(c)}</span></div><div><span>Precio</span><span>${quetzales(p.precio)}</span></div><div class="total"><span>Margen</span><span>${p.precio ? Math.round((1 - c / p.precio) * 100) : 0}%</span></div>`; };
+      $('#agregar', d).addEventListener('click', () => { filas.push({ insumoId: inv[0].id, cantidad: 0.1 }); dibujar(); $<HTMLSelectElement>(`#ins-${filas.length - 1}`, d).focus(); });
+      $('#guardar-receta', d).addEventListener('click', () => {
+        filas = filas.filter((r) => r.cantidad > 0);
+        guardarPlatillos(original().map((x) => (x.id === id ? { ...x, receta: filas } : x)));
+        borrador = borrador.map((x) => (x.id === id ? { ...x, receta: filas } : x));
+        d.close(); aviso(`Receta de ${p.nombre} guardada: ${filas.map((r) => `${cantidad(r.cantidad, inv.find((x) => x.id === r.insumoId)!.unidad)} de ${inv.find((x) => x.id === r.insumoId)!.nombre.toLowerCase()}`).join(', ') || 'sin insumos'}.`); pintarConFoco('');
+      });
+      dibujar();
+    }
+
+    function nuevo() {
+      const d = ventana('Nuevo platillo', `<div class="campo"><label for="n-nombre">Nombre</label><input class="control" id="n-nombre" required /></div>
+        <div class="campo"><label for="n-desc">Descripción corta</label><input class="control" id="n-desc" maxlength="70" /></div>
+        <div class="filas"><div class="campo"><label for="n-cat">Categoría</label><select class="control" id="n-cat">${CATEGORIAS.map((k) => `<option value="${k.id}">${k.nombre}</option>`).join('')}</select></div>
+        <div class="campo"><label for="n-precio">Precio</label><input class="control" type="number" min="1" step="0.5" id="n-precio" /></div></div><p class="error" id="n-error" role="alert" hidden></p>`,
+        '<button type="button" class="btn" data-cerrar>Volver</button><button type="button" class="btn btn--primario" id="crear">Agregar a la carta</button>');
+      $('#crear', d).addEventListener('click', () => {
+        const nombre = $<HTMLInputElement>('#n-nombre', d).value.trim(); const precio = Number($<HTMLInputElement>('#n-precio', d).value);
+        if (!nombre || !(precio > 0)) { const e = $('#n-error', d); e.textContent = 'Escriba el nombre y un precio mayor que cero.'; e.hidden = false; $(!nombre ? '#n-nombre' : '#n-precio', d).setAttribute('aria-invalid', 'true'); $(!nombre ? '#n-nombre' : '#n-precio', d).focus(); return; }
+        const p: Platillo = { id: `p${Date.now().toString(36)}`, categoria: $<HTMLSelectElement>('#n-cat', d).value as Categoria, nombre, descripcion: $<HTMLInputElement>('#n-desc', d).value.trim(), precio, disponible: true, receta: [] };
+        guardarPlatillos([...original(), p]); borrador.push({ ...p }); d.close(); aviso(`${nombre} ya está en la carta. Agregue su receta para que descuente inventario.`); pintarConFoco('');
+      });
+    }
+
+    montarApp('carta', (v, u) => { vista = v; usuario = u; borrador = original(); pintar(); alCambiar(() => { if (!pendientes().length && !document.querySelector('dialog') && !document.activeElement?.matches('input')) { borrador = original(); pintarConFoco(''); } }); });
+  </script>
+</App>

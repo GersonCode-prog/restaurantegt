@@ -1,0 +1,68 @@
+---
+import App from '../../layouts/App.astro';
+---
+<App pagina="inventario">
+  <script>
+    import { insumos, movimientos, platillos, bajoMinimo, disponible, costoPlatillo, movimientoInventario, alCambiar, quetzales, escapar, cantidad, hora, esHoy, CATEGORIAS, type Insumo, type Movimiento, type Usuario } from '../../lib/datos';
+    import { montarApp, ventana, aviso, chip, vacio, $, $$ } from '../../lib/panel';
+
+    let vista: HTMLElement; let usuario: Usuario; let pestana: 'existencias' | 'movimientos' | 'recetas' = 'existencias'; let soloBajos = false;
+    const porciones = (pid: string, inv: Insumo[]) => { const p = platillos().find((x) => x.id === pid)!; return p.receta.length ? Math.min(...p.receta.map((r) => Math.floor((inv.find((i) => i.id === r.insumoId)?.existencia ?? 0) / r.cantidad))) : Infinity; };
+
+    function pintar() {
+      if (document.querySelector('dialog')) return;
+      const inv = insumos(); const bajos = bajoMinimo(inv); const ps = platillos();
+      const agotados = ps.filter((p) => p.disponible && !disponible(p, inv));
+      vista.innerHTML = `<header class="cabecera"><div><h1>Inventario.</h1><p>La cocina descuenta los insumos de cada receta al empezar una comanda.</p></div>
+        <div class="acciones"><button type="button" class="btn btn--primario" id="compra">Registrar compra</button></div></header>
+        <dl class="cifras"><div><dt>Bajo el mínimo</dt><dd>${bajos.length}<small>${bajos.slice(0, 3).map((i) => i.nombre.toLowerCase()).join(', ') || 'todo en orden'}</small></dd></div>
+          <div><dt>Platillos sin insumos</dt><dd>${agotados.length}<small>${agotados.map((p) => p.nombre).join(', ') || 'la carta completa sale'}</small></dd></div>
+          <div><dt>Valor en bodega</dt><dd>${quetzales(inv.reduce((s, i) => s + i.existencia * i.costo, 0))}</dd></div>
+          <div><dt>Movimientos hoy</dt><dd>${movimientos().filter((m) => esHoy(m.fecha)).length}</dd></div></dl>
+        <div class="seg" role="group" aria-label="Ver">${([['existencias', 'Existencias'], ['movimientos', 'Movimientos'], ['recetas', 'Recetas y porciones']] as const).map(([id, n]) => `<button type="button" data-p="${id}" aria-pressed="${id === pestana}">${n}</button>`).join('')}</div>
+        <div id="contenido" style="margin-top:var(--space-lg)"></div>`;
+      $$('[data-p]', vista).forEach((b) => b.addEventListener('click', () => { pestana = b.dataset.p as typeof pestana; pintar(); }));
+      $('#compra', vista).addEventListener('click', () => movimiento(null, 'Compra'));
+      const cont = $('#contenido', vista);
+      if (pestana === 'existencias') {
+        const lista = (soloBajos ? bajos : inv).slice().sort((a, b) => a.existencia / a.minimo - b.existencia / b.minimo);
+        cont.innerHTML = `<label class="check" style="margin-bottom:var(--space-sm)"><input type="checkbox" id="solo-bajos" ${soloBajos ? 'checked' : ''} /> Solo lo que está bajo el mínimo</label>
+          <div class="tabla-caja"><table class="tabla"><thead><tr><th>Insumo</th><th class="num">Existencia</th><th class="num">Mínimo</th><th>Estado</th><th class="num">Costo</th><th class="num">Valor</th><th><span class="visually-hidden">Acciones</span></th></tr></thead><tbody>
+          ${lista.map((i) => `<tr class="${i.existencia <= i.minimo ? 'marcada' : ''}"><td><strong>${escapar(i.nombre)}</strong></td><td class="num">${cantidad(i.existencia, i.unidad)}</td><td class="num">${cantidad(i.minimo, i.unidad)}</td>
+            <td>${chip(i.existencia <= i.minimo ? 'Bajo' : 'Bien')}</td><td class="num">${quetzales(i.costo)} / ${i.unidad}</td><td class="num">${quetzales(i.existencia * i.costo)}</td>
+            <td><div class="acciones"><button type="button" class="btn btn--sm" data-mov="${i.id}" data-t="Compra">Entrada</button><button type="button" class="btn btn--sm" data-mov="${i.id}" data-t="Merma">Merma</button><button type="button" class="btn btn--sm" data-mov="${i.id}" data-t="Ajuste">Contar</button></div></td></tr>`).join('')}
+          </tbody></table></div>`;
+        $<HTMLInputElement>('#solo-bajos', cont).addEventListener('change', (e) => { soloBajos = (e.target as HTMLInputElement).checked; pintar(); });
+        $$('[data-mov]', cont).forEach((b) => b.addEventListener('click', () => movimiento(b.dataset.mov!, b.dataset.t as Movimiento['tipo'])));
+      } else if (pestana === 'movimientos') {
+        const ms = movimientos().slice(0, 120);
+        cont.innerHTML = ms.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Fecha</th><th>Insumo</th><th>Tipo</th><th class="num">Cantidad</th><th>Detalle</th><th>Quién</th></tr></thead><tbody>
+          ${ms.map((m) => { const i = inv.find((x) => x.id === m.insumoId); return `<tr><td class="num">${new Date(m.fecha).toLocaleDateString('es-GT')} ${hora(m.fecha)}</td><td>${escapar(i?.nombre ?? m.insumoId)}</td><td>${m.tipo}</td>
+            <td class="num">${m.cantidad > 0 ? '+' : '−'}${cantidad(Math.abs(m.cantidad), i?.unidad ?? 'unidad')}</td><td>${escapar(m.nota)}</td><td>${escapar(m.usuario)}</td></tr>`; }).join('')}</tbody></table></div>` : vacio('Sin movimientos.', 'Compras, mermas, conteos y consumos de cocina aparecen aquí.');
+      } else {
+        cont.innerHTML = CATEGORIAS.map((k) => `<section class="seccion" style="margin-top:0;margin-bottom:var(--space-xl)"><h2>${k.nombre}</h2><div class="tabla-caja"><table class="tabla"><thead><tr><th>Platillo</th><th>Receta por porción</th><th class="num">Costo</th><th class="num">Precio</th><th class="num">Margen</th><th class="num">Alcanza para</th></tr></thead><tbody>
+          ${ps.filter((p) => p.categoria === k.id).map((p) => { const costo = costoPlatillo(p, inv); const n = porciones(p.id, inv); return `<tr class="${n === 0 ? 'marcada' : ''}"><td><strong>${escapar(p.nombre)}</strong></td>
+            <td>${p.receta.map((r) => { const i = inv.find((x) => x.id === r.insumoId); return `${cantidad(r.cantidad, i?.unidad ?? 'unidad')} de ${escapar((i?.nombre ?? '').toLowerCase())}`; }).join(', ') || '<span class="muted">Sin receta</span>'}</td>
+            <td class="num">${quetzales(costo)}</td><td class="num">${quetzales(p.precio)}</td><td class="num">${p.precio ? Math.round((1 - costo / p.precio) * 100) : 0}%</td><td class="num">${n === Infinity ? 'Sin límite' : n === 0 ? 'Agotado' : `${n} porciones`}</td></tr>`; }).join('')}
+          </tbody></table></div></section>`).join('') + '<p class="ayuda">La receta de cada platillo se cambia en Carta y precios.</p>';
+      }
+    }
+
+    function movimiento(id: string | null, tipo: Movimiento['tipo']) {
+      const inv = insumos(); const i = inv.find((x) => x.id === id);
+      const titulos = { Compra: 'Registrar compra', Merma: 'Registrar merma', Ajuste: 'Contar existencia', Consumo: '' } as const;
+      const d = ventana(titulos[tipo], `${i ? `<p><strong>${escapar(i.nombre)}</strong>: hay ${cantidad(i.existencia, i.unidad)}.</p>` : `<div class="campo"><label for="mv-insumo">Insumo</label><select class="control" id="mv-insumo">${inv.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map((x) => `<option value="${x.id}">${escapar(x.nombre)} (${x.unidad})</option>`).join('')}</select></div>`}
+        <div class="campo"><label for="mv-cant">${tipo === 'Ajuste' ? 'Existencia contada' : tipo === 'Merma' ? 'Cantidad perdida' : 'Cantidad que entra'}${i ? ` en ${i.unidad}` : ''}</label><input class="control" id="mv-cant" type="number" min="0" step="0.01" inputmode="decimal" required /></div>
+        <div class="campo"><label for="mv-nota">${tipo === 'Compra' ? 'Proveedor o factura' : 'Motivo'}</label><input class="control" id="mv-nota" /></div><p class="error" id="mv-error" role="alert" hidden></p>`,
+        '<button type="button" class="btn" data-cerrar>Volver</button><button type="button" class="btn btn--primario" id="mv-ok">Guardar</button>');
+      $('#mv-ok', d).addEventListener('click', () => {
+        const cant = Number($<HTMLInputElement>('#mv-cant', d).value); const ins = id ?? $<HTMLSelectElement>('#mv-insumo', d).value;
+        if (!(cant > 0) && !(tipo === 'Ajuste' && $<HTMLInputElement>('#mv-cant', d).value === '0')) { const e = $('#mv-error', d); e.textContent = 'Escriba una cantidad mayor que cero.'; e.hidden = false; $('#mv-cant', d).setAttribute('aria-invalid', 'true'); $('#mv-cant', d).focus(); return; }
+        movimientoInventario(ins, tipo, tipo === 'Merma' ? -cant : cant, $<HTMLInputElement>('#mv-nota', d).value.trim() || tipo, usuario.nombre);
+        d.close(); const x = insumos().find((y) => y.id === ins)!; aviso(`${x.nombre}: ahora hay ${cantidad(x.existencia, x.unidad)}.`); pintar();
+      });
+    }
+
+    montarApp('inventario', (v, u) => { vista = v; usuario = u; pintar(); alCambiar(pintar); });
+  </script>
+</App>

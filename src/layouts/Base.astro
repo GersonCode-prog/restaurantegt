@@ -1,12 +1,10 @@
 ---
-// Plantilla común: fuentes del tema Almanac (servidas desde el sitio) y metadatos
-import '@fontsource-variable/hanken-grotesk';
-import '@fontsource-variable/newsreader/opsz.css';
-import '@fontsource-variable/newsreader/opsz-italic.css';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/500.css';
+// Plantilla común: fuentes del tema Carnival (servidas desde el sitio) y metadatos
+import '@fontsource/big-shoulders-display/800';
+import '@fontsource/golos-text/400';
+import '@fontsource/golos-text/500';
 interface Props { titulo: string; descripcion?: string; }
-const { titulo, descripcion = 'Mesa Pacaya, cocina guatemalteca en la zona 4. Pida desde la carta y la cocina lo recibe al instante.' } = Astro.props;
+const { titulo, descripcion = 'Mesa Pacaya, cocina guatemalteca en la zona 4. Pida para llevar o a domicilio, o reserve su mesa.' } = Astro.props;
 ---
 <!doctype html>
 <html lang="es">
@@ -14,6 +12,7 @@ const { titulo, descripcion = 'Mesa Pacaya, cocina guatemalteca en la zona 4. Pi
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={descripcion} />
+    <meta name="theme-color" content="#f6f0dc" />
     <title>{titulo}</title>
     <link rel="icon" href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.svg`} type="image/svg+xml" />
   </head>

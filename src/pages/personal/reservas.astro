@@ -1,0 +1,84 @@
+---
+import App from '../../layouts/App.astro';
+---
+<App pagina="reservas">
+  <script>
+    import { reservas, mesas, estadoMesa, actualizarReserva, crearReserva, abrirCuenta, alCambiar, escapar, hoy, sumarDias, ruta, type Reserva, type Usuario } from '../../lib/datos';
+    import { montarApp, ventana, aviso, confirmar, chip, vacio, $, $$ } from '../../lib/panel';
+
+    let vista: HTMLElement; let usuario: Usuario; let fecha = hoy();
+    const largo = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long' });
+    const HORAS = Array.from({ length: 28 }, (_, i) => `${String(8 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
+
+    function fila(r: Reserva) {
+      const ms = mesas().filter((m) => m.capacidad >= r.personas);
+      const activa = r.estado === 'Pendiente' || r.estado === 'Confirmada';
+      const acciones = [
+        r.estado === 'Pendiente' ? `<button type="button" class="btn btn--sm btn--primario" data-a="confirmar" data-id="${r.id}">Confirmar</button>` : '',
+        r.estado === 'Confirmada' && fecha === hoy() ? `<button type="button" class="btn btn--sm btn--primario" data-a="sentar" data-id="${r.id}">Sentar</button>` : '',
+        activa && fecha === hoy() ? `<button type="button" class="btn btn--sm" data-a="nollego" data-id="${r.id}">No llegó</button>` : '',
+        activa ? `<button type="button" class="btn btn--sm btn--peligro" data-a="cancelar" data-id="${r.id}">Cancelar</button>` : '',
+      ].join('');
+      return `<tr class="${r.estado === 'Pendiente' ? 'marcada' : ''}"><td class="fuerte">${r.hora}</td><td><strong>${escapar(r.nombre)}</strong><br /><span class="muted">${escapar(r.telefono)}, por ${r.origen === 'Web' ? 'la página' : 'teléfono'}</span></td>
+        <td class="num">${r.personas}</td><td>${escapar(r.nota) || '<span class="muted">Sin nota</span>'}</td>
+        <td>${activa ? `<label class="visually-hidden" for="m-${r.id}">Mesa para ${escapar(r.nombre)}</label><select class="control" id="m-${r.id}" data-mesa="${r.id}"><option value="">Sin mesa</option>${ms.map((m) => `<option value="${m.id}" ${m.id === r.mesaId ? 'selected' : ''}>Mesa ${m.numero}, ${m.zona.toLowerCase()}, ${m.capacidad} personas</option>`).join('')}</select>` : r.mesaId ? `Mesa ${mesas().find((m) => m.id === r.mesaId)?.numero}` : '—'}</td>
+        <td>${chip(r.estado)}</td><td><div class="acciones">${acciones}</div></td></tr>`;
+    }
+
+    function pintar() {
+      if (document.querySelector('dialog') || document.activeElement?.matches('select[data-mesa]')) return;
+      const todas = reservas();
+      const delDia = todas.filter((r) => r.fecha === fecha).sort((a, b) => a.hora.localeCompare(b.hora));
+      const vivas = delDia.filter((r) => r.estado !== 'Cancelada' && r.estado !== 'No llegó');
+      const semana = todas.filter((r) => r.fecha >= hoy() && r.fecha <= sumarDias(hoy(), 6) && (r.estado === 'Pendiente' || r.estado === 'Confirmada'));
+      const dias = Array.from({ length: 7 }, (_, i) => sumarDias(hoy(), i));
+      vista.innerHTML = `<header class="cabecera"><div><h1>Reservas.</h1><p>${largo(fecha).replace(/^./, (c) => c.toUpperCase())}.</p></div>
+        <div class="acciones"><button type="button" class="btn btn--primario" id="nueva">Nueva reserva</button></div></header>
+        <dl class="cifras"><div><dt>Reservas del día</dt><dd>${vivas.length}</dd></div><div><dt>Personas</dt><dd>${vivas.reduce((s, r) => s + r.personas, 0)}</dd></div>
+          <div><dt>Por confirmar</dt><dd>${delDia.filter((r) => r.estado === 'Pendiente').length}</dd></div><div><dt>Próximos 7 días</dt><dd>${semana.length}</dd></div></dl>
+        <div class="acciones" style="margin-bottom:var(--space-lg)"><div class="seg" role="group" aria-label="Día">${dias.map((d, i) => { const n = semana.filter((r) => r.fecha === d).length; return `<button type="button" data-dia="${d}" aria-pressed="${d === fecha}">${i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : new Date(`${d}T12:00:00`).toLocaleDateString('es-GT', { weekday: 'short', day: 'numeric' })}${n ? ` (${n})` : ''}</button>`; }).join('')}</div>
+          <label class="visually-hidden" for="otra-fecha">Otra fecha</label><input class="control" style="width:auto" type="date" id="otra-fecha" value="${fecha}" /></div>
+        ${delDia.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Hora</th><th>Nombre</th><th class="num">Personas</th><th>Nota</th><th>Mesa</th><th>Estado</th><th><span class="visually-hidden">Acciones</span></th></tr></thead><tbody>${delDia.map(fila).join('')}</tbody></table></div>`
+          : vacio('Sin reservas este día.', 'Las reservas de la página y las que tome por teléfono aparecen aquí.')}`;
+      $$('[data-dia]', vista).forEach((b) => b.addEventListener('click', () => { fecha = b.dataset.dia!; pintar(); }));
+      $<HTMLInputElement>('#otra-fecha', vista).addEventListener('change', (e) => { const v = (e.target as HTMLInputElement).value; if (v) { fecha = v; pintar(); } });
+      $('#nueva', vista).addEventListener('click', nueva);
+      $$<HTMLSelectElement>('[data-mesa]', vista).forEach((s) => s.addEventListener('change', () => { actualizarReserva(s.dataset.mesa!, { mesaId: s.value || null }); s.blur(); aviso(s.value ? 'Mesa asignada.' : 'Mesa quitada.'); pintar(); }));
+      $$('[data-a]', vista).forEach((b) => b.addEventListener('click', () => accion(b.dataset.a!, b.dataset.id!)));
+    }
+
+    async function accion(a: string, id: string) {
+      const r = reservas().find((x) => x.id === id)!;
+      if (a === 'confirmar') { actualizarReserva(id, { estado: 'Confirmada' }); aviso(`Reserva de ${r.nombre} confirmada.`); }
+      if (a === 'nollego') { actualizarReserva(id, { estado: 'No llegó' }); aviso('Marcada como no llegó.'); }
+      if (a === 'cancelar' && await confirmar('Cancelar la reserva', `La reserva de ${escapar(r.nombre)} a las ${r.hora} queda cancelada y la mesa se libera.`, 'Cancelar reserva')) { actualizarReserva(id, { estado: 'Cancelada' }); aviso('Reserva cancelada.'); }
+      if (a === 'sentar') {
+        const m = mesas().find((x) => x.id === r.mesaId);
+        if (!m) { aviso('Asigne una mesa antes de sentar a la reserva.', 'alerta'); $<HTMLSelectElement>(`#m-${id}`, vista).focus(); return; }
+        if (estadoMesa(m).cuenta) { aviso(`La mesa ${m.numero} está ocupada. Elija otra.`, 'alerta'); return; }
+        const c = abrirCuenta({ tipo: 'Mesa', mesaId: m.id, personas: r.personas, cliente: r.nombre, mesero: usuario.rol === 'mesero' ? usuario.nombre : '' });
+        actualizarReserva(id, { estado: 'Sentada' }); location.href = ruta(`/personal/salon?cuenta=${c.id}`); return;
+      }
+      pintar();
+    }
+
+    function nueva() {
+      const d = ventana('Nueva reserva', `<div class="filas"><div class="campo"><label for="r-nombre">Nombre</label><input class="control" id="r-nombre" required /></div>
+        <div class="campo"><label for="r-tel">Teléfono</label><input class="control" id="r-tel" inputmode="tel" required /></div></div>
+        <div class="filas"><div class="campo"><label for="r-fecha">Fecha</label><input class="control" type="date" id="r-fecha" min="${hoy()}" value="${fecha < hoy() ? hoy() : fecha}" /></div>
+        <div class="campo"><label for="r-hora">Hora</label><select class="control" id="r-hora">${HORAS.map((h) => `<option ${h === '13:00' ? 'selected' : ''}>${h}</option>`).join('')}</select></div>
+        <div class="campo"><label for="r-personas">Personas</label><input class="control" type="number" id="r-personas" min="1" max="20" value="2" /></div></div>
+        <div class="campo"><label for="r-nota">Nota</label><input class="control" id="r-nota" placeholder="Cumpleaños, silla para bebé" /></div><p class="error" id="r-error" role="alert" hidden></p>`,
+        '<button type="button" class="btn" data-cerrar>Volver</button><button type="button" class="btn btn--primario" id="guardar">Guardar confirmada</button>');
+      $('#guardar', d).addEventListener('click', () => {
+        const v = (s: string) => $<HTMLInputElement>(s, d).value.trim();
+        const falta = !v('#r-nombre') ? '#r-nombre' : !v('#r-tel') ? '#r-tel' : !v('#r-fecha') ? '#r-fecha' : '';
+        if (falta) { const e = $('#r-error', d); e.textContent = 'Complete nombre, teléfono y fecha.'; e.hidden = false; $(falta, d).setAttribute('aria-invalid', 'true'); $(falta, d).focus(); return; }
+        crearReserva({ nombre: v('#r-nombre'), telefono: v('#r-tel'), fecha: v('#r-fecha'), hora: v('#r-hora'), personas: Math.max(1, Number(v('#r-personas')) || 1), nota: v('#r-nota'), origen: 'Teléfono', estado: 'Confirmada' });
+        fecha = v('#r-fecha'); d.close(); aviso('Reserva guardada.'); pintar();
+      });
+    }
+
+    montarApp('reservas', (v, u) => { vista = v; usuario = u; pintar(); alCambiar(pintar); });
+  </script>
+</App>

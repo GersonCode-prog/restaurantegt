@@ -1,0 +1,54 @@
+---
+import App from '../../layouts/App.astro';
+---
+<App pagina="domicilio">
+  <script>
+    import { cuentas, comandasDe, moverDomicilio, subtotalCuenta, alCambiar, quetzales, escapar, minutosDesde, hora, esHoy, REPARTIDORES, RESTAURANTE, type Cuenta } from '../../lib/datos';
+    import { montarApp, aviso, chip, vacio, $$ } from '../../lib/panel';
+
+    let vista: HTMLElement;
+    function cocina(c: Cuenta) {
+      const ks = comandasDe(c.id).filter((k) => k.estado !== 'Cancelado');
+      if (ks.some((k) => k.estado === 'Recibido')) return 'Recibido';
+      if (ks.some((k) => k.estado === 'En cocina')) return 'En cocina';
+      if (ks.some((k) => k.estado === 'Listo')) return 'Listo';
+      return 'Entregado';
+    }
+    const estadoVisible = (c: Cuenta) => c.domicilio!.estado === 'Preparando' && !c.domicilio!.repartidor ? 'Por asignar' : c.domicilio!.estado;
+
+    function fila(c: Cuenta) {
+      const d = c.domicilio!; const k = cocina(c); const activo = c.estado !== 'Pagada' && c.estado !== 'Cancelada';
+      const accion = d.estado === 'Preparando' ? `<button type="button" class="btn btn--sm btn--primario" data-sale="${c.id}" ${d.repartidor && (k === 'Listo' || k === 'Entregado') ? '' : 'disabled'}>Sale</button>`
+        : d.estado === 'En camino' ? `<button type="button" class="btn btn--sm btn--primario" data-entregado="${c.id}">Entregado</button>` : '';
+      return `<tr><td class="fuerte">${c.numero}</td><td><strong>${escapar(c.cliente)}</strong><br /><span class="muted">${escapar(c.telefono)}</span></td>
+        <td>${escapar(d.direccion)}, ${escapar(d.zona)}${d.referencia ? `<br /><span class="muted">${escapar(d.referencia)}</span>` : ''}</td>
+        <td>${chip(k)}</td>
+        <td>${d.estado === 'Preparando' && activo ? `<label class="visually-hidden" for="rep-${c.id}">Repartidor de la cuenta ${c.numero}</label><select class="control" id="rep-${c.id}" data-rep="${c.id}"><option value="">Sin asignar</option>${REPARTIDORES.map((r) => `<option ${r === d.repartidor ? 'selected' : ''}>${r}</option>`).join('')}</select>` : escapar(d.repartidor || 'Sin asignar')}</td>
+        <td>${chip(estadoVisible(c))}<br /><span class="muted">${d.estado === 'En camino' && d.salida ? `salió hace ${minutosDesde(d.salida)} min` : d.entrega ? `a las ${hora(d.entrega)}` : `pidió hace ${minutosDesde(c.abierta)} min`}</span></td>
+        <td class="num">${quetzales(subtotalCuenta(c.id) + RESTAURANTE.envio)}<br /><span class="muted">${c.estado === 'Pagada' ? 'cobrado' : 'cobra al entregar'}</span></td>
+        <td><div class="acciones">${accion}</div></td></tr>`;
+    }
+
+    function pintar() {
+      if (document.activeElement?.matches('select[data-rep]')) return;
+      const cs = cuentas().filter((c) => c.tipo === 'Domicilio' && c.estado !== 'Cancelada');
+      const activas = cs.filter((c) => c.domicilio!.estado !== 'Entregado').sort((a, b) => a.abierta.localeCompare(b.abierta));
+      const hechas = cs.filter((c) => c.domicilio!.estado === 'Entregado' && c.domicilio!.entrega && esHoy(c.domicilio!.entrega));
+      const porRep = REPARTIDORES.map((r) => ({ r, camino: activas.filter((c) => c.domicilio!.repartidor === r && c.domicilio!.estado === 'En camino').length, hechas: hechas.filter((c) => c.domicilio!.repartidor === r).length }));
+      const cabeza = '<thead><tr><th>Cuenta</th><th>Cliente</th><th>Dirección</th><th>Cocina</th><th>Repartidor</th><th>Envío</th><th class="num">Total</th><th><span class="visually-hidden">Acciones</span></th></tr></thead>';
+      vista.innerHTML = `<header class="cabecera"><div><h1>Domicilio.</h1><p>Envío de ${quetzales(RESTAURANTE.envio)} a ${RESTAURANTE.zonasEnvio.join(', ').replace(/, ([^,]*)$/, ' y $1')}. Asigne repartidor y márquelo cuando salga.</p></div></header>
+        <dl class="cifras"><div><dt>Por asignar</dt><dd>${activas.filter((c) => estadoVisible(c) === 'Por asignar').length}</dd></div><div><dt>En camino</dt><dd>${activas.filter((c) => c.domicilio!.estado === 'En camino').length}</dd></div>
+          <div><dt>Entregados hoy</dt><dd>${hechas.length}</dd></div><div><dt>Envíos de hoy</dt><dd>${quetzales((hechas.length + activas.filter((c) => esHoy(c.abierta)).length) * RESTAURANTE.envio)}</dd></div></dl>
+        <section aria-labelledby="t-activos"><h2 id="t-activos" class="visually-hidden">Pedidos en curso</h2>${activas.length ? `<div class="tabla-caja"><table class="tabla">${cabeza}<tbody>${activas.map(fila).join('')}</tbody></table></div>` : vacio('Sin pedidos a domicilio.', 'Los pedidos de la página con entrega aparecen aquí.')}
+          <p class="ayuda" style="margin-top:var(--space-sm)">Sale se activa cuando la cocina termina y hay repartidor. Al entregar, la cuenta pasa a caja para cuadrar el cobro.</p></section>
+        <section class="seccion" aria-labelledby="t-rep"><h2 id="t-rep">Repartidores</h2><div class="tabla-caja"><table class="tabla"><thead><tr><th>Nombre</th><th class="num">En camino</th><th class="num">Entregas hoy</th></tr></thead><tbody>
+          ${porRep.map((x) => `<tr><td>${x.r}</td><td class="num">${x.camino}</td><td class="num">${x.hechas}</td></tr>`).join('')}</tbody></table></div></section>
+        <section class="seccion" aria-labelledby="t-hechos"><h2 id="t-hechos">Entregados hoy</h2>${hechas.length ? `<div class="tabla-caja"><table class="tabla">${cabeza}<tbody>${hechas.map(fila).join('')}</tbody></table></div>` : vacio('Ninguno todavía.', 'Las entregas del día quedan aquí.')}</section>`;
+      $$<HTMLSelectElement>('[data-rep]', vista).forEach((s) => s.addEventListener('change', () => { moverDomicilio(s.dataset.rep!, { repartidor: s.value }); s.blur(); aviso(s.value ? `${s.value} lleva la cuenta ${cuentas().find((c) => c.id === s.dataset.rep)?.numero}.` : 'Repartidor quitado.'); pintar(); }));
+      $$('[data-sale]', vista).forEach((b) => b.addEventListener('click', () => { moverDomicilio(b.dataset.sale!, { estado: 'En camino' }); aviso('Pedido en camino.'); }));
+      $$('[data-entregado]', vista).forEach((b) => b.addEventListener('click', () => { moverDomicilio(b.dataset.entregado!, { estado: 'Entregado' }); aviso('Entregado. La cuenta pasó a caja.'); }));
+    }
+
+    montarApp('domicilio', (v) => { vista = v; pintar(); alCambiar(pintar); setInterval(pintar, 30000); });
+  </script>
+</App>

@@ -1,0 +1,9 @@
+---
+import App from '../../layouts/App.astro';
+---
+<App pagina="inicio">
+  <script>
+    import { montarApp } from '../../lib/panel';
+    montarApp(null, () => {});
+  </script>
+</App>

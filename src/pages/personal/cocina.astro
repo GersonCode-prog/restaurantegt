@@ -1,0 +1,62 @@
+---
+import App from '../../layouts/App.astro';
+---
+<App pagina="cocina">
+  <script>
+    import { comandas, cuentas, mesas, cambiarComanda, alCambiar, escapar, minutosDesde, hora, esHoy, type Comanda, type Cuenta, type TipoCuenta, type Usuario } from '../../lib/datos';
+    import { montarApp, aviso, confirmar, vacio, $$ } from '../../lib/panel';
+
+    let vista: HTMLElement; let usuario: Usuario; let filtro: TipoCuenta | 'Todos' = 'Todos';
+    const conocidas = new Set<string>(); let primera = true;
+    const TARDE = 15;
+
+    const origen = (c?: Cuenta) => !c ? 'Cuenta' : c.tipo === 'Mesa' ? `Mesa ${mesas().find((m) => m.id === c.mesaId)?.numero ?? ''}` : c.tipo === 'Llevar' ? 'Llevar' : 'Domicilio';
+    const detalle = (c?: Cuenta) => !c ? '' : c.tipo === 'Mesa' ? `${c.personas} personas, ${escapar(c.mesero || 'sin mesero')}` : `${escapar(c.cliente)}${c.origen === 'Web' ? ', pedido en la página' : ''}`;
+
+    function ticket(k: Comanda, cs: Cuenta[]) {
+      const c = cs.find((x) => x.id === k.cuentaId);
+      const min = minutosDesde(k.estado === 'Listo' ? k.actualizado : k.creado);
+      const tarde = k.estado !== 'Listo' && min >= TARDE;
+      const acciones = k.estado === 'Recibido' ? `<button type="button" class="btn btn--primario btn--sm" data-ir="${k.id}" data-a="En cocina">Empezar</button><button type="button" class="btn btn--sm" data-cancelar="${k.id}">Cancelar</button>`
+        : k.estado === 'En cocina' ? `<button type="button" class="btn btn--primario btn--sm" data-ir="${k.id}" data-a="Listo">Marcar listo</button>`
+        : c?.tipo === 'Domicilio' ? `<p class="ticket__meta">Espera repartidor en Domicilio.</p>`
+        : `<button type="button" class="btn btn--sm" data-ir="${k.id}" data-a="Entregado">Entregado</button>`;
+      return `<article class="ticket${tarde ? ' ticket--tarde' : ''}" aria-label="Comanda ${k.numero}, ${origen(c)}">
+        <header class="ticket__cab"><strong>${origen(c)}</strong><span class="ticket__min">${min} min${tarde ? ', tarde' : ''}</span></header>
+        <div class="ticket__cuerpo"><p class="ticket__meta">Comanda ${k.numero}, ${hora(k.creado)}. ${detalle(c)}</p>
+          <ul>${k.lineas.map((l) => `<li><b>${l.cantidad}</b><span>${escapar(l.nombre)}</span></li>`).join('')}</ul>
+          ${k.nota ? `<p class="ticket__nota">${escapar(k.nota)}</p>` : ''}</div>
+        <footer class="ticket__pie">${acciones}</footer></article>`;
+    }
+
+    function pintar() {
+      if (document.querySelector('dialog')) return;
+      const cs = cuentas();
+      const ks = comandas().filter((k) => ['Recibido', 'En cocina', 'Listo'].includes(k.estado)).filter((k) => filtro === 'Todos' || cs.find((c) => c.id === k.cuentaId)?.tipo === filtro);
+      const nuevas = ks.filter((k) => k.estado === 'Recibido' && !conocidas.has(k.id));
+      if (!primera && nuevas.length) aviso(nuevas.length === 1 ? `Nueva comanda ${nuevas[0].numero}: ${origen(cs.find((c) => c.id === nuevas[0].cuentaId))}.` : `${nuevas.length} comandas nuevas.`, 'alerta');
+      ks.forEach((k) => conocidas.add(k.id)); primera = false;
+      const hechasHoy = comandas().filter((k) => k.estado === 'Entregado' && esHoy(k.creado));
+      const espera = ks.filter((k) => k.estado !== 'Listo');
+      const prom = espera.length ? Math.round(espera.reduce((s, k) => s + minutosDesde(k.creado), 0) / espera.length) : 0;
+      const col = (estado: Comanda['estado'], nombre: string) => { const l = ks.filter((k) => k.estado === estado).sort((a, b) => a.creado.localeCompare(b.creado));
+        return `<section class="columna" aria-labelledby="c-${estado}"><h2 id="c-${estado}">${nombre}<span>${l.length}</span></h2><div class="columna__lista">${l.length ? l.map((k) => ticket(k, cs)).join('') : vacio('Nada aquí.', estado === 'Recibido' ? 'Las comandas nuevas entran en esta columna.' : 'Sin comandas en este paso.')}</div></section>`; };
+      vista.innerHTML = `<header class="cabecera"><div><h1>Cocina.</h1><p>Las comandas entran por orden de llegada; en rojo las de más de ${TARDE} minutos.</p></div>
+        <div class="seg" role="group" aria-label="Mostrar">${(['Todos', 'Mesa', 'Llevar', 'Domicilio'] as const).map((f) => `<button type="button" data-f="${f}" aria-pressed="${f === filtro}">${f === 'Todos' ? 'Todas' : f}</button>`).join('')}</div></header>
+        <dl class="cifras"><div><dt>Por empezar</dt><dd>${ks.filter((k) => k.estado === 'Recibido').length}</dd></div><div><dt>En el fuego</dt><dd>${ks.filter((k) => k.estado === 'En cocina').length}</dd></div>
+          <div><dt>Listas para salir</dt><dd>${ks.filter((k) => k.estado === 'Listo').length}</dd></div><div><dt>Espera promedio</dt><dd>${prom} min</dd></div><div><dt>Entregadas hoy</dt><dd>${hechasHoy.length}</dd></div></dl>
+        <div class="tablero">${col('Recibido', 'Por empezar')}${col('En cocina', 'En el fuego')}${col('Listo', 'Listas')}</div>`;
+      $$('[data-f]', vista).forEach((b) => b.addEventListener('click', () => { filtro = b.dataset.f as typeof filtro; pintar(); }));
+      $$('[data-ir]', vista).forEach((b) => b.addEventListener('click', () => {
+        cambiarComanda(b.dataset.ir!, b.dataset.a as Comanda['estado'], usuario.nombre);
+        if (b.dataset.a === 'En cocina') aviso('Comanda en el fuego. Se descontaron los insumos de la receta.');
+      }));
+      $$('[data-cancelar]', vista).forEach((b) => b.addEventListener('click', async () => {
+        if (await confirmar('Cancelar la comanda', 'La comanda sale del tablero y de la cuenta. Avise al mesero o al cliente.', 'Cancelar comanda')) { cambiarComanda(b.dataset.cancelar!, 'Cancelado', usuario.nombre); aviso('Comanda cancelada.'); }
+        pintar();
+      }));
+    }
+
+    montarApp('cocina', (v, u) => { vista = v; usuario = u; pintar(); alCambiar(pintar); setInterval(pintar, 30000); });
+  </script>
+</App>

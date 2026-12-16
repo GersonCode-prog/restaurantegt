@@ -1,71 +1,44 @@
-# Mesa Pacaya — restaurante con Astro
+# Mesa Pacaya
 
-Sistema de un restaurante guatemalteco **ficticio** con tres pantallas conectadas: la **carta** donde el cliente pide, los **pedidos** de cocina y caja con **facturación**, y los **precios** de la carta. Funciona sin base de datos: todo se guarda en el navegador.
+Sistema de demostración para un restaurante guatemalteco ficticio, hecho con [Astro](https://astro.build). Tiene una página pública para pedir y reservar, y un sistema completo para el personal: salón, cocina, caja, domicilio, reservas, inventario, carta y reportes.
 
-**Demo:** https://gersoncode-prog.github.io/restaurantegt/
+**Sitio:** https://gersoncode-prog.github.io/restaurantegt/
 
-## Las tres pantallas
+## Página pública
 
-| Pantalla | Ruta | Qué hace |
+- Plato del día como portada, con su precio en grande y un botón para agregarlo.
+- La carta por secciones, con foto por sección y búsqueda en la barra de arriba. Lo que se queda sin insumos aparece como agotado solo.
+- Pedido para llevar o a domicilio (envío de Q15 a cinco zonas), con NIT o CF para la factura y validación del dígito verificador.
+- Seguimiento del pedido en vivo: recibido, en cocina, en camino o listo para recoger, entregado.
+- Reservaciones con fecha, hora y número de personas; el cliente ve cuando el restaurante la confirma.
+
+## Sistema del personal (`/personal/`)
+
+| Usuario | Contraseña | Entra a |
 | --- | --- | --- |
-| Carta | `/` | Plato del día, carta por categorías con precios, la **comanda** que se arma al elegir, datos para factura (NIT validado o CF) y seguimiento del pedido en vivo. |
-| Pedidos | `/pedidos` | Cola con minutos de espera: Recibido → En cocina → Listo → Entregado. Caja y encargado **facturan** (serie, número, NIT, IVA incluido, forma de pago), reimprimen y anulan. |
-| Precios | `/precios` | Cambiar precios uno por uno o por categoría (±%), marcar platillos agotados, agregar platillos e historial de cambios. |
+| `mesero` | `12345` | Salón, cocina, reservas |
+| `cocina` | `12345` | Cocina, domicilio, inventario |
+| `caja` | `12345` | Caja, salón, domicilio, reservas |
+| `encargado` | `12345` | Todo, más reportes y carta |
 
-Abre la carta en una pestaña y Pedidos en otra: los pedidos llegan solos y el cliente ve cómo avanza el suyo.
+- **Salón:** plano de las 12 mesas (libre, ocupada, por cobrar, reservada). El mesero abre la mesa, toma el pedido por rondas, lo manda a cocina y pide la cuenta.
+- **Cocina:** tablero de comandas por empezar, en el fuego y listas, con minutos de espera y alerta pasados 15 minutos.
+- **Caja:** apertura con fondo, cobro con descuento, propina, cuenta dividida y vuelto, factura con NIT, lista de facturas con anulación, y cierre con cuadre de efectivo.
+- **Domicilio:** asignar repartidor, marcar salida y entrega.
+- **Reservas:** agenda de 7 días, confirmar, asignar mesa, sentar, no llegó.
+- **Inventario:** existencias con mínimos, compras, mermas y conteos; cada receta descuenta sus insumos cuando la cocina empieza la comanda.
+- **Carta y precios:** precios, ajustes por porcentaje, disponibilidad, recetas con costo y margen, platillos nuevos e historial de cambios.
+- **Reportes:** ventas de hoy, 7 y 30 días, ticket promedio, venta por tipo, lo más pedido, caja del turno y lo que hay que comprar.
 
-## Usuarios del personal
+## Aviso
 
-Contraseña de todos: **`12345`**
+Todo es ficticio y se guarda en el `localStorage` del navegador, sin base de datos. Las contraseñas de demostración están en texto plano en el código. Las facturas son de demostración: **no son FEL ni tienen validez ante la SAT**. El botón "Reiniciar demostración" en Carta y precios devuelve los datos de ejemplo.
 
-| Usuario | Puede |
-| --- | --- |
-| `cocina` | Mover pedidos en la cola |
-| `caja` | Mover pedidos y facturar |
-| `encargado` | Todo, incluidos los precios y anular facturas |
+Fotos de Wikimedia Commons, con sus créditos al pie de la página.
 
-## Facturas
-
-- El NIT se valida con su dígito verificador (módulo 11, `K` incluido). `CF` para consumidor final.
-- La factura muestra el IVA incluido (12 %) y se puede imprimir.
-- ⚠️ Son **documentos de demostración**. No son facturas electrónicas (FEL) ni tienen validez ante la SAT.
-
-## Correrlo en tu computadora
-
-Necesitas [Node.js](https://nodejs.org) 22.23 o más reciente.
+## Correr en local
 
 ```bash
 npm install
 npm run dev
 ```
-
-Abre **http://localhost:4321/restaurantegt/**. En Windows, si PowerShell bloquea `npm`, usa `npm.cmd`.
-
-## Estructura
-
-```text
-src/
-├── pages/
-│   ├── index.astro      # La carta y la comanda
-│   ├── pedidos.astro    # Cola de cocina, caja y facturas
-│   └── precios.astro    # Precios y disponibilidad
-├── layouts/             # Base (fuentes) y Panel (barra del personal)
-├── lib/
-│   ├── datos.ts         # Carta, pedidos, facturas, NIT, sesión (localStorage)
-│   └── panel.ts         # Ingreso del personal, ventanas y avisos
-└── styles/              # tokens.css, base.css, menu.css, panel.css
-```
-
-## Diseño
-
-Hecho con la skill **Hallmark** (tema *Almanac*): papel gris pizarra, tinta azul casi negra, un solo acento magenta, reglas finas, esquinas rectas y precios en IBM Plex Mono alineados como una carta impresa. Las fuentes (Hanken Grotesk, Newsreader, IBM Plex Mono) se sirven desde el propio sitio.
-
-La foto del salón es de [Wilfredor](https://commons.wikimedia.org/wiki/File:Restaurant_in_Place_D%27Youville,_Quebec_City.jpg) (CC0, Wikimedia Commons); cámbiala por una foto de tu restaurante en `src/pages/index.astro`.
-
-## Datos
-
-- Todo vive en el `localStorage` del navegador; cada visitante tiene su propia copia.
-- **Precios → Restablecer todo** vuelve a los datos iniciales.
-- Las contraseñas de demostración no van cifradas: para usarlo de verdad hace falta un servidor con base de datos.
-
-Hecho con [Astro](https://astro.build) por [Gerson Batún](https://github.com/GersonCode-prog).

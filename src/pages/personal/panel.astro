@@ -1,0 +1,67 @@
+---
+import App from '../../layouts/App.astro';
+---
+<App pagina="panel">
+  <script>
+    import { historial, platillos, cuentas, comandas, mesas, estadoMesa, reservas, bajoMinimo, turnoAbierto, ventasTurno, alCambiar, quetzales, quetzalesCortos, escapar, hoy, cantidad, ruta, esHoy, type ResumenDia } from '../../lib/datos';
+    import { montarApp, $, $$ } from '../../lib/panel';
+
+    let vista: HTMLElement; let dias = 7;
+    const fechaCorta = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString('es-GT', { weekday: 'short', day: 'numeric', month: 'short' });
+    const suma = (l: ResumenDia[], k: 'total' | 'mesa' | 'llevar' | 'domicilio' | 'cuentas') => l.reduce((s, d) => s + d[k], 0);
+    const cambio = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : 0);
+
+    function pintar() {
+      const todo = historial(31);
+      const actual = todo.slice(-dias); const previo = todo.slice(-dias * 2, -dias);
+      const venta = suma(actual, 'total'); const nCuentas = suma(actual, 'cuentas');
+      const comparar = dias === 1 ? todo.find((d) => d.fecha === todo[todo.length - 8]?.fecha) : null;
+      const base = dias === 1 ? (comparar?.total ?? 0) : previo.length === dias ? suma(previo, 'total') : 0;
+      const pct = cambio(venta, base);
+      const etiquetaBase = dias === 1 ? `el ${comparar ? new Date(`${comparar.fecha}T12:00:00`).toLocaleDateString('es-GT', { weekday: 'long' }) : 'día'} pasado` : `los ${dias} días anteriores`;
+      const conteo: Record<string, number> = {}; actual.forEach((d) => Object.entries(d.platillos).forEach(([id, n]) => { conteo[id] = (conteo[id] ?? 0) + n; }));
+      const ps = platillos();
+      const top = Object.entries(conteo).map(([id, n]) => ({ p: ps.find((x) => x.id === id), n })).filter((x) => x.p).sort((a, b) => b.n - a.n).slice(0, 8);
+      const maxTop = top[0]?.n ?? 1;
+      const mesa = suma(actual, 'mesa'), llevar = suma(actual, 'llevar'), dom = suma(actual, 'domicilio'); const tot = mesa + llevar + dom || 1;
+      const graf = todo.slice(dias === 30 ? -30 : -14); const maxG = Math.max(...graf.map((d) => d.total), 1);
+      const ms = mesas(); const ocupadas = ms.filter((m) => estadoMesa(m).cuenta).length;
+      const cocina = comandas().filter((k) => k.estado === 'Recibido' || k.estado === 'En cocina').length;
+      const porCobrar = cuentas().filter((c) => c.estado === 'Por cobrar');
+      const resHoy = reservas().filter((r) => r.fecha === hoy() && (r.estado === 'Confirmada' || r.estado === 'Pendiente'));
+      const bajos = bajoMinimo(); const t = turnoAbierto(); const vs = t ? ventasTurno(t) : [];
+      const web = cuentas().filter((c) => c.origen === 'Web' && esHoy(c.abierta)).length;
+
+      vista.innerHTML = `<header class="cabecera"><div><h1>Reportes.</h1><p>Ventas netas sin propina ni envío. Los días anteriores son datos de ejemplo.</p></div>
+        <div class="seg" role="group" aria-label="Periodo">${[[1, 'Hoy'], [7, '7 días'], [30, '30 días']].map(([n, l]) => `<button type="button" data-d="${n}" aria-pressed="${n === dias}">${l}</button>`).join('')}</div></header>
+        <dl class="cifras"><div><dt>Ventas</dt><dd>${quetzales(venta)}<small>${base ? `${pct >= 0 ? '+' : '−'}${Math.abs(pct)}% contra ${etiquetaBase}` : 'sin periodo para comparar'}</small></dd></div>
+          <div><dt>Cuentas</dt><dd>${nCuentas}</dd></div><div><dt>Ticket promedio</dt><dd>${quetzales(nCuentas ? venta / nCuentas : 0)}</dd></div>
+          <div><dt>Pedidos por la página hoy</dt><dd>${web}</dd></div></dl>
+        <div class="dos"><div class="pila" style="gap:var(--space-xl)">
+          <section class="well grafica" aria-labelledby="t-graf"><h2 id="t-graf">Venta por día</h2>
+            <div class="barras" role="img" aria-label="Ventas de los últimos ${graf.length} días, la más alta ${quetzales(maxG)}">${graf.map((d) => { const dow = new Date(`${d.fecha}T12:00:00`).getDay(); return `<div class="barra${d.fecha === hoy() ? ' barra--hoy' : dow === 5 || dow === 6 ? ' barra--finde' : ''}" style="height:${Math.max(2, (d.total / maxG) * 100)}%" title="${fechaCorta(d.fecha)}: ${quetzales(d.total)}"></div>`; }).join('')}</div>
+            <div class="ejes"><span>${fechaCorta(graf[0].fecha)}</span><span>Máximo ${quetzalesCortos(maxG)}</span><span>Hoy en rojo, todavía en curso</span></div>
+            <p class="ayuda">Los viernes y sábados, en azul claro.</p>
+            <details><summary>Ver los datos en tabla</summary><div class="tabla-caja" style="margin-top:var(--space-sm)"><table class="tabla"><thead><tr><th>Día</th><th class="num">Ventas</th><th class="num">Cuentas</th></tr></thead><tbody>${graf.slice().reverse().map((d) => `<tr><td>${fechaCorta(d.fecha)}</td><td class="num">${quetzales(d.total)}</td><td class="num">${d.cuentas}</td></tr>`).join('')}</tbody></table></div></details></section>
+          <section class="well" aria-labelledby="t-tipo"><h2 id="t-tipo">Cómo se vende</h2>
+            <div class="reparto" style="margin-top:var(--space-md)" aria-hidden="true"><span class="r-mesa" style="width:${(mesa / tot) * 100}%">Mesa</span><span class="r-llevar" style="width:${(llevar / tot) * 100}%">Llevar</span><span class="r-domicilio" style="width:${(dom / tot) * 100}%">Domicilio</span></div>
+            <div class="tabla-caja" style="margin-top:var(--space-md)"><table class="tabla"><thead><tr><th>Tipo</th><th class="num">Ventas</th><th class="num">Parte</th></tr></thead><tbody>
+              ${[['En mesa', mesa], ['Para llevar', llevar], ['A domicilio', dom]].map(([n, v]) => `<tr><td>${n}</td><td class="num">${quetzales(v as number)}</td><td class="num">${Math.round(((v as number) / tot) * 100)}%</td></tr>`).join('')}</tbody></table></div></section>
+          <section class="well" aria-labelledby="t-top"><h2 id="t-top">Lo más pedido</h2><ol class="ranking" style="margin-top:var(--space-md)">
+            ${top.map((x) => `<li><span>${escapar(x.p!.nombre)}</span><span class="num">${x.n} porciones, ${quetzales(x.n * x.p!.precio)}</span><span class="medidor" aria-hidden="true"><i style="width:${(x.n / maxTop) * 100}%"></i></span></li>`).join('') || '<li><span>Todavía no hay ventas en este periodo.</span></li>'}</ol></section></div>
+        <aside class="pila" style="gap:var(--space-xl)">
+          <section class="well well--b" aria-labelledby="t-ahora"><h2 id="t-ahora">Ahora mismo</h2><div class="resumen" style="margin-top:var(--space-md)">
+            <div><a href="${ruta('/personal/salon')}">Mesas ocupadas</a><strong>${ocupadas} de ${ms.length}</strong></div>
+            <div><a href="${ruta('/personal/cocina')}">Comandas en cocina</a><strong>${cocina}</strong></div>
+            <div><a href="${ruta('/personal/caja')}">Cuentas por cobrar</a><strong>${porCobrar.length}</strong></div>
+            <div><a href="${ruta('/personal/reservas')}">Reservas de hoy</a><strong>${resHoy.length}, ${resHoy.reduce((s, r) => s + r.personas, 0)} personas</strong></div></div></section>
+          <section class="well" aria-labelledby="t-caja"><h2 id="t-caja">Caja</h2>${t ? `<div class="resumen" style="margin-top:var(--space-md)">${(['Efectivo', 'Tarjeta', 'Transferencia'] as const).map((m) => `<div><span>${m}</span><span>${quetzales(vs.filter((c) => c.pago!.metodo === m).reduce((s, c) => s + c.pago!.total, 0))}</span></div>`).join('')}
+            <div><span>Propinas</span><span>${quetzales(vs.reduce((s, c) => s + c.pago!.propina, 0))}</span></div><div class="total"><span>Turno</span><span>${quetzales(vs.reduce((s, c) => s + c.pago!.total, 0))}</span></div></div>` : '<p style="margin-top:var(--space-sm)">La caja está cerrada.</p>'}</section>
+          <section class="well" aria-labelledby="t-alertas"><h2 id="t-alertas">Por comprar</h2>${bajos.length ? `<ul class="alertas" style="margin-top:var(--space-md)">${bajos.map((i) => `<li><span>${escapar(i.nombre)}</span><strong>${cantidad(i.existencia, i.unidad)}</strong></li>`).join('')}</ul><p style="margin-top:var(--space-md)"><a class="btn btn--sm" href="${ruta('/personal/inventario')}">Ir a inventario</a></p>` : '<p style="margin-top:var(--space-sm)">Todo sobre el mínimo.</p>'}</section>
+        </aside></div>`;
+      $$('[data-d]', vista).forEach((b) => b.addEventListener('click', () => { dias = Number(b.dataset.d); pintar(); $<HTMLButtonElement>(`[data-d="${dias}"]`, vista).focus(); }));
+    }
+
+    montarApp('panel', (v) => { vista = v; pintar(); alCambiar(pintar); setInterval(pintar, 60000); });
+  </script>
+</App>
